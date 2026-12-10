@@ -38,6 +38,66 @@ Set `human_reviewed: true` once a human has reviewed the document.
     symbolic-systems).
   - `docs/build/` — generated output; never edit, removed by `just clean`.
 
+## Work tracking: GitHub issues
+
+All implementation work on this repo is tracked as GitHub issues on
+`iwillig/viable-agent-system` (use `gh`). The issue graph is the
+authoritative state — do not keep a parallel local task list. Note
+that the SQLite planning feature described in
+[docs/planning.md](docs/planning.md) is the *product design*, not this
+repo's tracker; this section is how the repo's own work is coordinated.
+
+### An issue is a task with its plan in the body
+
+Every implementation issue carries a detailed implementation plan:
+context, approach, ordered steps, acceptance criteria (see the
+`Implementation plan` issue template). An agent must be able to pick
+the issue up cold and execute the plan without re-deriving it. Break
+sizable or independently verifiable steps into sub-issues; express
+dependencies with the `blocked` label and a comment naming the
+blocking issue.
+
+### The VSM mapping (from docs/vsm-research.md and docs/planning.md)
+
+The issue workflow instantiates the Viable System Model:
+
+| VSM system | In the issue workflow |
+| --- | --- |
+| S5 — policy and identity | Issue templates define acceptable kinds of work; acceptance criteria are the policy |
+| S1 — doing the work | The agent implements one issue at a time (branch → PR → close) |
+| S2 — coordination | Sub-issues decompose tasks; sub-issue state is the coordination state |
+| S3 — control and optimization | Priority labels (`priority:p0/p1/p2`); "next" = highest-priority open issue with no unresolved blockers |
+| S3\* — audit | Before closing, check the diff against the acceptance criteria |
+| S4 — intelligence and adaptation | ReAct traces and Reflexion lessons as issue comments (below) |
+
+Recursion is homomorphic, not decorative: the same five functions must
+be visible *inside one issue* (plan → execute → track sub-steps →
+audit → reflect) as *across the issue graph*.
+
+### Traces and lessons (ReAct / Reflexion)
+
+- While working, post typed comments: `[thought]`, `[action]`,
+  `[observation]`.
+- On completion, post a `[reflection]` comment: what worked, what
+  failed, and why.
+- Extract durable lessons as separate issues labeled `lesson`, with a
+  confidence score in the body (start 0.5; `validate` +0.1,
+  `invalidate` −0.1). Search `label:lesson` before starting similar
+  work, and update the score when a lesson is applied or fails.
+- Plan-scoped knowledge (facts) stays in the issue's Context section;
+  promote a fact to a `lesson` issue only when it proves reusable.
+- Never close an issue without a `[reflection]` comment.
+
+### Variety limits and pathologies (check before starting new work)
+
+- **S2 overload**: more than three issues in progress — finish or park
+  one before starting another.
+- **S4 starvation**: a recently closed issue with no `[reflection]`
+  comment — write it before new work.
+- Keep the plan in the issue, not in the agent's head: requisite
+  variety says absorbing capacity is bounded, so the issue body must
+  carry the detail.
+
 ## Documentation workflow
 
 ```sh

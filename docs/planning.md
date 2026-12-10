@@ -1,3 +1,9 @@
+---
+agent: pi (qwen4-35b-a3b-ud-q4)
+created: 2026-12-10
+human_reviewed: false
+---
+
 # Planning
 
 The planning feature gives the Viable Agent System persistent task

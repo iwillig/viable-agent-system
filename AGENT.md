@@ -1,6 +1,27 @@
+---
+agent: pi (qwen4-35b-a3b-ud-q4)
+created: 2026-12-10
+human_reviewed: false
+---
+
 # AGENT.md
 
 Guidance for coding agents working in this repository.
+
+## Documentation authorship
+
+Every Markdown document written or substantially rewritten by an agent
+must open with YAML front matter declaring authorship:
+
+```yaml
+---
+agent: pi (<model name>)
+created: YYYY-MM-DD
+human_reviewed: false
+---
+```
+
+Set `human_reviewed: true` once a human has reviewed the document.
 
 ## Repository layout
 

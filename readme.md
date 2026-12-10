@@ -10,6 +10,8 @@ The full documentation lives in [docs/](docs/):
 - [Planning](docs/planning.md) — tasks, ReAct traces, and Reflexion lessons for coordinating coding agents.
 - [Technical Architecture](docs/technical-architecture.md) — TUI, CLI, MCP server, storage, and libraries.
 - [Configuration](docs/configuration.md) — the configuration file.
+- [VSM Research](docs/vsm-research.md) — detailed research on Stafford Beer's Viable System Model, with papers in `docs/papers/`.
+- [Keybinding Research](docs/keybinding-research.md) — Emacs/Vim mode research for the TUI.
 
 ## Install
 
@@ -70,6 +72,7 @@ just html      # build docs/build/index.html
 just pdf       # build docs/build/index.pdf (requires XeLaTeX)
 just serve     # serve docs/build at http://localhost:4000/
 just lint      # check PlantUML sources
+just papers    # fetch VSM research PDFs into docs/papers/ (not committed)
 ```
 
 Add or reorder sections in `docs/metadata.yml`; each section is a

@@ -69,6 +69,10 @@ serve:
     mkdir -p build
     pipenv run python -m http.server 4000 --directory build
 
+# Fetch the research PDFs referenced by docs/vsm-research.md.
+papers:
+    bin/fetch-papers
+
 # Remove generated documentation.
 clean:
     rm -f docs/build/index.html docs/build/index.pdf docs/build/context.md

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Fetch the VSM research PDFs referenced by docs/vsm-research.md into
+# docs/papers/. Existing files are skipped; PDFs are not committed.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p docs/papers
+
+fetch() {
+  local file="$1" url="$2"
+  if [ -s "docs/papers/$file" ]; then
+    echo "skip  $file (exists)"
+    return
+  fi
+  echo "fetch  $file"
+  curl -sfL -A "Mozilla/5.0" -o "docs/papers/$file" "$url" || {
+    rm -f "docs/papers/$file"
+    echo "FAIL  $file ($url)" >&2
+    return 1
+  }
+}
+
+fetch beer-vsm-provenance-methodology-pathology.pdf \
+  "https://library.uniteddiversity.coop/Systems_and_Networks/Viable_Systems_Model/The%20Viable%20System%20Model.pdf"
+fetch pickering-beer-cybernetic-informatics.pdf \
+  "https://uberty.org/wp-content/uploads/2015/10/02-pickering.pdf"
+fetch mdpi-vsm-taxonomy-organizational-2025.pdf \
+  "https://www.mdpi.com/2079-8954/13/9/749/pdf"
+fetch safe-agile-vsm-analysis-2024.pdf \
+  "https://web.ics.purdue.edu/~ckenley/pubs/2024%20Cadena%20Kenley.pdf"
+fetch herring-enterprise-c2-engineering-2004.pdf \
+  "http://www.dodccrp.org/events/2004_CCRTS/CD/papers/007.pdf"
+fetch vsm-guide-systems-thinking-alliance.pdf \
+  "https://systemsthinkingalliance.org/wp-content/uploads/2026/04/Guide-Viable-System-Model.pdf"
+
+echo "done: docs/papers/"

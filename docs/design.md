@@ -21,6 +21,10 @@ The VSM defines these 5 systems.
 
 This forms a core System of Systems.
 
+The research behind this design — Beer's own papers, the recursion
+theorem, requisite variety, and VSM applications to software — is
+detailed in [VSM Research](vsm-research.md).
+
 ```{.plantuml caption="The five VSM systems"}
 !include diagrams/vsm-systems.plantuml
 ```

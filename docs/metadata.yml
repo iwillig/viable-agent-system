@@ -10,3 +10,5 @@ sections:
   - planning.md
   - technical-architecture.md
   - configuration.md
+  - keybinding-research.md
+  - vsm-research.md

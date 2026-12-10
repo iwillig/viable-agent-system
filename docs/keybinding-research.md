@@ -149,8 +149,10 @@ From the Textual input guide:
 5. **Help in both schemes.** F1 (and C-h in Emacs mode, `:`-command
    entry in Vim mode) opens a bindings overlay generated from the
    active keymap table — one source of truth, rendered per scheme.
-6. **Config.** `keymap: emacs | vim` in the configuration file, plus a
-   runtime toggle action; persist the choice.
+6. **Config.** `keymap: emacs | vim` in the configuration file (listed
+   in [Configuration](configuration.md)), plus a runtime toggle action;
+   persist the choice. The toggle and persistence are planned product
+   behavior, not yet implemented.
 
 ## Sources
 

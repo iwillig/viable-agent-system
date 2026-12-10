@@ -14,4 +14,7 @@ repos:                        # repositories to monitor
 
 work_templates:               # reusable templates for kinds of work
   - name: research
+
+keymap: emacs                 # emacs | vim — TUI keyboard scheme
+                              # (motivated by keybinding-research.md)
 ```

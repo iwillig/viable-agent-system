@@ -1,0 +1,12 @@
+title: Viable Agent System
+author: Ivan Willig
+email: iwillig@gmail.com
+description: A developer-focused dashboard for developers using GitHub and GitHub issues, designed around Stafford Beer's Viable System Model.
+lang: en-US
+toc-title: "Table of Contents"
+plantuml-format: svg
+sections:
+  - design.md
+  - planning.md
+  - technical-architecture.md
+  - configuration.md

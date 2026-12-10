@@ -1,0 +1,12 @@
+@startuml vsm-systems
+
+rectangle "System 5: Policy and Identity" {
+  rectangle "System 4: Intelligence and Adaptation" {
+    rectangle "System 3: Control and Optimization" {
+      rectangle "System 2: Coordination" {
+        rectangle "System 1: Doing the work"
+      }
+    }
+  }
+}
+@enduml

@@ -1,0 +1,76 @@
+# viable-agent-system
+
+A developer-focused dashboard for developers using GitHub and GitHub
+issues. This tool is built using Textual and designed as a TUI and a
+CLI.
+
+The full documentation lives in [docs/](docs/):
+
+- [Design](docs/design.md) — the Viable System Model at the heart of the project.
+- [Planning](docs/planning.md) — tasks, ReAct traces, and Reflexion lessons for coordinating coding agents.
+- [Technical Architecture](docs/technical-architecture.md) — TUI, CLI, MCP server, storage, and libraries.
+- [Configuration](docs/configuration.md) — the configuration file.
+
+## Install
+
+### Development Install
+
+Development requires [just](https://github.com/casey/just).
+
+```shell
+just install
+```
+
+### Pipx install
+
+```shell
+pipx install viable-agent-system
+```
+
+## Usage
+
+Launch the TUI:
+
+```shell
+viable-agent-system
+```
+
+Use the CLI (for humans and agents alike):
+
+```shell
+viable-agent-system --help
+```
+
+Expose the MCP server over stdio for LLM agents:
+
+```shell
+viable-agent-system mcp
+```
+
+For example, in an MCP client configuration:
+
+```json
+{
+  "mcpServers": {
+    "viable-agent-system": {
+      "command": "viable-agent-system",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+## Documentation build
+
+The docs are built with pandoc, the same way as the
+[symbolic-systems](../symbolic-systems/docs/) documentation:
+
+```shell
+just html      # build docs/build/index.html
+just pdf       # build docs/build/index.pdf (requires XeLaTeX)
+just serve     # serve docs/build at http://localhost:4000/
+just lint      # check PlantUML sources
+```
+
+Add or reorder sections in `docs/metadata.yml`; each section is a
+Markdown file under `docs/`.

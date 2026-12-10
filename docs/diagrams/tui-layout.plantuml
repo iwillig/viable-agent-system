@@ -1,0 +1,47 @@
+@startsalt
+skinparam backgroundColor #FEFEFE
+{+ Viable Agent System
+ {. SoS: vms_default | Tracker: github-issues | <b>&#9679;</b> 2 agents running | 14:32 }
+{-
+ [<b>Dashboard</b>|Repos|Issues|Plans|Agents|Settings]
+-}
+{
+{|
+ * Repositories
+ ^ iwillig/symbolic-systems ^
+ ^ iwillig/system-prompt-builder ^
+ .
+ [ + Add repo ]
+ --
+ * Work templates
+ ^ research ^
+ --
+ * VSM systems
+ ^ S1 units ^
+ ^ S2 coordination ^
+ ^ S3 control ^
+ ^ S4 intelligence ^
+ ^ S5 policy ^
+ |
+ {| Issue | State | Agent | System
+  | Dashboard crashes on load | open | - | S1
+  | Add PlantUML export | open | claude | S1
+  | Review storage schema | in progress | pi | S3
+  | Tune agent prompts | open | - | S4
+  | .. | .. | .. | ..
+ }
+ |
+ {/ <b>Dashboard crashes on load</b>
+  . iwillig/symbolic-systems#482
+  .
+  {| Plan
+   | [x] reproduce
+   | [ ] locate fault
+   | [ ] write regression test
+  }
+  [ Assign agent ] | [ Open on GitHub ]
+ }
+}
+ {^ [F1] Help | [f] Filter | [/] Search | [a] Assign | [r] Refresh | [q] Quit }
+}
+@endsalt

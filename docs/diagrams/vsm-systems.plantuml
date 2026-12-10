@@ -1,12 +1,44 @@
-@startuml vsm-systems
-
-rectangle "System 5: Policy and Identity" {
-  rectangle "System 4: Intelligence and Adaptation" {
-    rectangle "System 3: Control and Optimization" {
-      rectangle "System 2: Coordination" {
-        rectangle "System 1: Doing the work"
-      }
-    }
-  }
+@startuml
+' Canonical VSM: the five systems arranged around System 1 — not nested
+' inside one another. Solid arrows are the main control channels; the
+' dashed arrow is Beer's algedonic line (pain/pleasure signals running
+' straight from System 1 to System 5). Hidden edges pin the layout:
+' S5 top; S4 and S3 as flanks; S1 center with S3* beside it; S2 below.
+skinparam rectangle {
+  BackgroundColor<<core>> #FEFEFE
+  BackgroundColor<<meta>> #E8F0FE
 }
+skinparam ArrowFontSize 10
+skinparam nodesep 30
+skinparam ranksep 40
+
+rectangle "System 5\nPolicy and identity" as S5 <<meta>>
+rectangle "System 4\nIntelligence and adaptation" as S4 <<meta>>
+rectangle "System 3\nControl and optimization" as S3 <<meta>>
+rectangle "System 3*\nAudit" as S3A <<meta>>
+rectangle "System 1\nDoing the work" as S1 <<core>>
+rectangle "System 2\nCoordination" as S2 <<meta>>
+
+' --- layout pins (ranks first) ---
+S5 -[hidden]down- S4
+S4 -[hidden]right- S1
+S1 -[hidden]right- S3
+S1 -[hidden]down- S2
+S3 -[hidden]down- S3A
+
+' --- control channels ---
+S5 -down-> S4 : policy
+S5 -down-> S3 : policy
+S4 -right-> S3 : research,\nforecasts
+S3 -down-> S2 : optimize
+S2 -down-> S1 : directive\ncontrol
+S1 .up.> S5 : algedonic
+
+note bottom of S1
+  **Recursion.** Each system is itself a viable system with the same
+  five-part structure. VAS applies this at two levels — the engineer's
+  organization and the engineer themself — homomorphically: all five
+  systems must be identifiable at both. System 3* audits System 3's
+  control so it never crushes System 1's autonomy.
+end note
 @enduml

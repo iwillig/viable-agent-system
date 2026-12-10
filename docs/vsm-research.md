@@ -74,9 +74,9 @@ et al.; Pérez Ríos's organizational cybernetics work) commonly adds
 **System 3\***, an *audit* subsystem that checks that System 3's
 control decisions respect System 1's identity and viability — e.g. an
 inspector that verifies coordination isn't crushing unit autonomy.
-VAS's current design doc lists five systems without 3\*; whether VAS
-needs an explicit audit function (e.g. checking that agent
-coordination isn't degrading code quality) is an open design question.
+`design.md` tracks this as an open design question: whether VAS needs
+an explicit audit function (e.g. checking that agent coordination
+isn't degrading code quality).
 
 ## Applications to software and AI (the VAS-adjacent literature)
 
@@ -88,10 +88,13 @@ coordination isn't degrading code quality) is an open design question.
   only behind Academia.edu/ResearchGate logins
   (<https://www.academia.edu/28254919/The_Viable_System_Model_for_Software>);
   not downloaded.
-- **Herring, "An Enterprise Command and Control Engineering Model"**
-  (DOD CoCRP 2004). Builds on the VSM-for-software work to engineer
-  enterprise C2 systems. Downloaded as
-  `papers/herring-enterprise-c2-engineering-2004.pdf`.
+- **Bayne & Paul, "Engineering Model for Enterprise Command and
+  Control"** (DOD CoCRP 2004). Engineers enterprise C2 systems around
+  *viable enterprises*; cites Herring & Kaplan's VSM-for-software work
+  as a foundation. (Initially misattributed to Herring in this repo —
+  the paper's authors are Jay Bayne, Echelon 4 Corp, and Raymond Paul,
+  OASD/NII; Herring & Kaplan appear only as reference 51.) Downloaded
+  as `papers/bayne-paul-enterprise-c2-engineering-2004.pdf`.
 - **Cadena & Kenley, "A Comprehensive Analysis of SAFe Agile Framework
   through the Lens of the Viable System Model"** (2024). Maps SAFe's
   configurations onto the VSM using IDEF0 functional modeling,
@@ -156,7 +159,7 @@ An Introduction to Theory and Practice" (2023, doi
 | `papers/pickering-beer-cybernetic-informatics.pdf` | Pickering, Uberty working paper |
 | `papers/mdpi-vsm-taxonomy-organizational-2025.pdf` | Pérez Ríos, *Systems* 13(9):749 (MDPI 2025), open access |
 | `papers/safe-agile-vsm-analysis-2024.pdf` | Cadena & Kenley (2024), Purdue preprint |
-| `papers/herring-enterprise-c2-engineering-2004.pdf` | Herring, DOD CoCRP (2004) |
+| `papers/bayne-paul-enterprise-c2-engineering-2004.pdf` | Bayne & Paul, DOD CoCRP (2004) |
 | `papers/vsm-guide-systems-thinking-alliance.pdf` | Systems Thinking Alliance practitioner guide |
 
 Note: `docs/papers/` is gitignored. Fetch the PDFs on demand with

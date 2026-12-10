@@ -27,7 +27,7 @@ fetch mdpi-vsm-taxonomy-organizational-2025.pdf \
   "https://www.mdpi.com/2079-8954/13/9/749/pdf"
 fetch safe-agile-vsm-analysis-2024.pdf \
   "https://web.ics.purdue.edu/~ckenley/pubs/2024%20Cadena%20Kenley.pdf"
-fetch herring-enterprise-c2-engineering-2004.pdf \
+fetch bayne-paul-enterprise-c2-engineering-2004.pdf \
   "http://www.dodccrp.org/events/2004_CCRTS/CD/papers/007.pdf"
 fetch vsm-guide-systems-thinking-alliance.pdf \
   "https://systemsthinkingalliance.org/wp-content/uploads/2026/04/Guide-Viable-System-Model.pdf"

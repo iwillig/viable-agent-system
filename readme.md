@@ -4,6 +4,10 @@ A developer-focused dashboard for developers using GitHub and GitHub
 issues. This tool is built using Textual and designed as a TUI and a
 CLI.
 
+> **Status: design stage.** The documentation in `docs/` is the
+> deliverable so far. The install and usage instructions below describe
+> the planned tool, which does not exist as code yet.
+
 The full documentation lives in [docs/](docs/):
 
 - [Design](docs/design.md) — the Viable System Model at the heart of the project.
@@ -13,7 +17,7 @@ The full documentation lives in [docs/](docs/):
 - [VSM Research](docs/vsm-research.md) — detailed research on Stafford Beer's Viable System Model, with papers in `docs/papers/`.
 - [Keybinding Research](docs/keybinding-research.md) — Emacs/Vim mode research for the TUI.
 
-## Install
+## Install (planned)
 
 ### Development Install
 
@@ -29,7 +33,7 @@ just install
 pipx install viable-agent-system
 ```
 
-## Usage
+## Usage (planned)
 
 Launch the TUI:
 

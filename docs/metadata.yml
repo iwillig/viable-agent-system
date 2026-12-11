@@ -24,3 +24,4 @@ sections:
   - agent-task-models-research.md
   - agent-execution-research.md
   - implementation-plan.md
+  - schema.md

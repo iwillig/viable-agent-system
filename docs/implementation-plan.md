@@ -35,6 +35,8 @@ is the *sequence and acceptance criteria*, not the reasoning.
   primary/secondary event cascade.
 - [Sync Design](sync-design.md) — per-task leases, optimistic concurrency,
   append-only event log, "no silent overwrite"; CRDTs rejected.
+- [Schema Design](schema.md) — the column-level local-graph schema and the
+  six maintainer decisions (D1-D6) behind it.
 - [Academic Agent Research](academic-agent-research.md) — what scholarship
   validates/challenges; the seven evidence-backed changes folded into phases.
 - [LLM Planning Research](llm-planning-research.md),
@@ -80,7 +82,10 @@ canonical spec for that phase — this plan defers to them on any conflict.
 Goal: a durable local SQLite graph that can hold tasks, traces, lessons,
 facts, events, and sync state, with harness-enforced verification.
 
-- **1.1 Schema + migrations (#31).** Tables: `tasks`, `traces`, `lessons`,
+- **1.1 Schema + migrations (#31).** Column-level schema approved by the
+  maintainer and specified in [Schema Design](schema.md) (ULIDs, `task_deps`
+  junction, dedicated `traces` table, `seq` clock, trigger-enforced
+  append-only events, alembic). Tables: `tasks`, `traces`, `lessons`,
   `facts`, `events`, `locks` (leases, per sync-design), `sync_state`
   (remote_id mapping + last_remote_etag), `annotations`, `review_runs`
   (reserved for Phase 4+), `appendix` (raw unprojected info). Versioned

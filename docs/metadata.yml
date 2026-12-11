@@ -17,3 +17,4 @@ sections:
   - hypothesis-research.md
   - ty-research.md
   - sync-design.md
+  - two-layer-storage.md

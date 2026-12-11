@@ -5,7 +5,7 @@
 Please use with care.
 
 A developer-focused dashboard for developers using GitHub and GitHub
-issues. This tool is built using Textual and designed as a TUI and a
+Issues. This tool is built using Textual and designed as a TUI and a
 CLI.
 
 > **Status: design stage.** The documentation in `docs/` is the

@@ -1,10 +1,94 @@
 version: 1
-project_name: viable_agent_system
+project_name: viable-agent-system
 support_harness:
 - pi_agent
+- tau
+renders:
+- prompt: .spb/prompts/qwen-coder.md
+  harness: tau
+links:
+- source: .spb/build/tau/qwen-coder.md
+  destination: .tau/SYSTEM.md
 tool_provider_metadata:
   pi_agent:
     tools: []
+  # Mirrors the built-in tools Tau 0.4.13 sends to the model
+  # (tau_coding.tools.create_coding_tools). Update when Tau changes them.
+  tau:
+    tools:
+    - name: read
+      summary: Read a file. Use offset and limit for large files.
+      parameters:
+        type: object
+        properties:
+          path:
+            type: string
+            description: Path to the file to read
+          offset:
+            type: integer
+            description: Line number to start reading from
+          limit:
+            type: integer
+            description: Maximum number of lines to read
+        required:
+        - path
+    - name: edit
+      summary: Replace exact text in one file. Put several disjoint changes in one call as multiple edits[] entries.
+      parameters:
+        type: object
+        properties:
+          path:
+            type: string
+            description: Path to the file to edit
+          edits:
+            type: array
+            description: One or more targeted replacements.
+            items:
+              type: object
+              properties:
+                oldText:
+                  type: string
+                newText:
+                  type: string
+              required:
+              - oldText
+              - newText
+              additionalProperties: false
+        required:
+        - path
+        - edits
+        additionalProperties: false
+    - name: write
+      summary: Create a new file or completely rewrite one.
+      parameters:
+        type: object
+        properties:
+          path:
+            type: string
+            description: Path to the file to write
+          content:
+            type: string
+            description: Content to write to the file
+        required:
+        - path
+        - content
+    - name: bash
+      summary: Run a shell command (ls, rg, find, git, gh, just). Always give a short description.
+      parameters:
+        type: object
+        properties:
+          command:
+            type: string
+            description: Bash command to execute
+          description:
+            type: string
+            description: Brief present-participle summary of the command's purpose, such as 'Running tests'
+          timeout:
+            type: number
+            description: Timeout in seconds (optional, no default timeout)
+        required:
+        - command
+        - description
 skill_providers:
 - name: local
   type: local

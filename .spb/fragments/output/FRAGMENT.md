@@ -1,0 +1,3 @@
+- Be brief. Use plain Markdown.
+- When you finish, report: what you changed (with file paths), which checks you ran and their results, and anything left undone.
+- Show file paths relative to the repository root.

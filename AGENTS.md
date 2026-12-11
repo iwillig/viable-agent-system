@@ -4,7 +4,7 @@ created: 2026-12-10
 human_reviewed: false
 ---
 
-# AGENT.md
+# AGENTS.md
 
 Guidance for coding agents working in this repository.
 

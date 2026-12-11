@@ -13,6 +13,7 @@ viable-agent-system = {path = ".", editable = true}
 pytest = "*"
 pytest-cov = "*"
 hypothesis = "*"
+ty = "*"
 
 [requires]
 python_version = "3.15"

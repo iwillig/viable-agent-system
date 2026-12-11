@@ -51,3 +51,4 @@ Agents can access this tool via an MCP server over stdio.
 - pytest-cov
 - ruff
 - hypothesis
+- ty

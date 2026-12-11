@@ -62,6 +62,11 @@ presentation name="introduction": prepare-docs
 test *args:
     pipenv run pytest {{args}}
 
+# Type check with ty. Extra args go to ty check, e.g.
+# `just typecheck src`.
+typecheck *args:
+    pipenv run ty check {{args}}
+
 # Check any PlantUML source files under docs/.
 lint-plantuml:
     find docs -type f -name '*.plantuml' -exec plantuml --check-syntax {} +

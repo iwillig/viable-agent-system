@@ -1,7 +1,7 @@
 {
     "_meta": {
         "hash": {
-            "sha256": "dabc17237ae32e138ca14df8dc785a039b336fb4d6191995377351558b0ede12"
+            "sha256": "ea6137e5456e56d3b1122bb8afd11a6f0c85c9d7c3a818bc97023a90660a5c3a"
         },
         "pipfile-spec": 6,
         "requires": {
@@ -1747,6 +1747,31 @@
                 "sha256:a163dcaede0f1c021485e957a39245190e74249897e2ae4b2aa38595db237ee0"
             ],
             "version": "==2.4.0"
+        },
+        "ty": {
+            "hashes": [
+                "sha256:059a248d203490e50cd75ab7753ae475d7b68b8aa0503c4c716b96e6416b4e55",
+                "sha256:0789d2ebe355d6f999a067e338aca65ca848d8b2949564d58382ebefd7cd4a92",
+                "sha256:091f464d2d37fcfc33cf54a9517048a54f1253f61eaf28ff8ecba01143a4c93d",
+                "sha256:114b67441480bd11679f90418ae4770064c0df210ad6f6068c2c8744738677e4",
+                "sha256:21dff15538c9f3728e8f862daeeaa1d7cb3b4b0ab5b0f7514bbd6310bb71c9d4",
+                "sha256:4be6c21963b38e69fe8b666b65e7283c277ecb81283175e5fa749c1d3bcdb332",
+                "sha256:549a23a7d8cb51d2fb373f620b1b12ac0233553b087e1edd346e43aae614cc1c",
+                "sha256:5d014d593b227b1e9885e67350bbe8ea07ff88efa131e41d834ebf88c1def869",
+                "sha256:66f4ecfe735ff078a49de0afc06736b9329e363ba7ae32d6b3e38c4de0eb437a",
+                "sha256:70feebddb9b674d079cea35487502f763b479d0726d3a6dde5024b7c1ece5115",
+                "sha256:7420368c994fc20352eae0e3c6418d783361894385d1ab698b3ce8afcff43cc5",
+                "sha256:793fe60125f2d2a34a9d5025754707ec60a3aac157f25b8675bcdbe2a042ff0a",
+                "sha256:7e738ecdbb2de185d18b42d3ee615d8d9d3b2df321d2339d6f701516cc593731",
+                "sha256:960eb952b55262b5f203c6703f1aaa929c7765cbab9e7d537aeb3da449c50cc2",
+                "sha256:9b76220237baf5e2b34034488838e41be98a8d4adce0471307aa891a9105fc57",
+                "sha256:bc24f3b492c864c1e65550e975145ce9d0a7c1cb6a171a79cefdbb9539b1fd48",
+                "sha256:d5db51b0ca23f689e58617cdbe1fda5676208eb974f329f6bdc19e3a4fce9bef",
+                "sha256:e5425d9fbe91924ad26e54269abc999dc0d5845261eeeba55f2bccaa1a7817b1"
+            ],
+            "index": "pypi",
+            "markers": "python_version >= '3.8'",
+            "version": "==1.4.0"
         }
     }
 }

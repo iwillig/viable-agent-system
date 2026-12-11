@@ -117,9 +117,12 @@ Verify changes with a real render (`just html`), not just `just lint`.
 
 `just test` runs pytest through the pipenv environment (the Pipfile
 installs this package editable, so tests import the real console code).
-CI (`.github/workflows/test.yml`) runs the same recipe on push and pull
+`just typecheck` runs ty through the same environment — ty cannot
+discover a pipenv venv on its own, so it must go through `pipenv run`.
+CI (`.github/workflows/test.yml`) runs both recipes on push and pull
 requests. Click-testing conventions are documented in
-[docs/click-testing-research.md](docs/click-testing-research.md).
+[docs/click-testing-research.md](docs/click-testing-research.md) and
+ty's in [docs/ty-research.md](docs/ty-research.md).
 
 ## PlantUML salt (`@startsalt`) quirks
 

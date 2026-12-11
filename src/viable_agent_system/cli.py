@@ -314,14 +314,15 @@ def task_check(task_id, db_flag):
 
 
 @task.command("next")
-@click.option("--owner", default=None, help="Skip leases held by others than this owner.")
+@click.option("--owner", default=None, help="Claim the lease for this owner (atomically).")
+@click.option("--no-claim", is_flag=True, default=False, help="Peek without claiming.")
 @click.option("--db", "db_flag", default=None)
-def task_next(owner, db_flag):
+def task_next(owner, no_claim, db_flag):
     """Print the next ready task (highest priority, no blockers, unleased)."""
     from . import tasks
 
     engine = _task_engine(db_flag)
-    row = tasks.task_next(engine, owner=owner)
+    row = tasks.task_next(engine, owner=owner, claim=not no_claim)
     if row is None:
         click.echo("(nothing ready)")
         return
@@ -331,15 +332,27 @@ def task_next(owner, db_flag):
 @task.command("claim")
 @click.argument("task_id")
 @click.option("--owner", default=None, help="Lease owner (default: VAS_WRITER or user).")
-@click.option("--lease", "lease_seconds", default=300.0, type=float, show_default=True)
+@click.option("--lease", "lease_seconds", default=None, type=float, help="Lease TTL in seconds.")
+@click.option(
+    "--steal",
+    "steal_reason",
+    default=None,
+    help="Reason for stealing a LIVE lease (recorded as a lease.stolen event).",
+)
 @click.option("--db", "db_flag", default=None)
-def task_claim(task_id, owner, lease_seconds, db_flag):
+def task_claim(task_id, owner, lease_seconds, steal_reason, db_flag):
     """Acquire the lease on a task (moves it to in_progress)."""
     from . import tasks
 
     engine = _task_engine(db_flag)
     try:
-        row = tasks.claim_task(engine, task_id, owner=owner or _default_writer(), lease_seconds=lease_seconds)
+        row = tasks.claim_task(
+            engine,
+            task_id,
+            owner=owner or _default_writer(),
+            lease_seconds=lease_seconds if lease_seconds is not None else tasks.DEFAULT_LEASE_SECONDS,
+            steal_reason=steal_reason,
+        )
     except (KeyError, RuntimeError) as exc:
         raise click.UsageError(str(exc)) from exc
     click.echo(f"claimed {row['id']} (status {row['status']})")

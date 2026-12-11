@@ -19,3 +19,7 @@ sections:
   - sync-design.md
   - two-layer-storage.md
   - academic-agent-research.md
+  - llm-planning-research.md
+  - llm-planning-evidence-research.md
+  - agent-task-models-research.md
+  - agent-execution-research.md

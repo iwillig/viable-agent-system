@@ -12,6 +12,7 @@ viable-agent-system = {path = ".", editable = true}
 [dev-packages]
 pytest = "*"
 pytest-cov = "*"
+hypothesis = "*"
 
 [requires]
 python_version = "3.15"

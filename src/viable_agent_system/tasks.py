@@ -26,7 +26,8 @@ from . import events
 from .ulid import new_ulid
 
 #: Lease lifetime when a claim does not specify one (seconds).
-DEFAULT_LEASE_SECONDS = 300.0
+#: sync-design.md: default TTL is 10 minutes, renewed on any mutation.
+DEFAULT_LEASE_SECONDS = 600.0
 
 STATUSES = ("todo", "in_progress", "blocked", "needs_review", "done")
 
@@ -153,6 +154,8 @@ def update_task(
         )
         if result.rowcount == 0:
             raise KeyError(f"task {task_id!r} not found")
+    # Heartbeat: any accepted mutation renews the writer's live lease.
+    renew_lease(engine, task_id, owner=writer)
     status_changed = "status" in fields
     events.append_event(
         engine,
@@ -184,11 +187,15 @@ def claim_task(
     *,
     owner: str,
     lease_seconds: float = DEFAULT_LEASE_SECONDS,
+    steal_reason: str | None = None,
 ) -> dict[str, Any]:
     """Acquire the lease (``locks``) and move the task to ``in_progress``.
 
     Raises ``KeyError`` if the task is missing and ``RuntimeError`` if
-    another owner holds a live lease.
+    another owner holds a *live* lease and no ``steal_reason`` is given.
+    Stealing a live lease requires a reason (sync-design) and is recorded
+    as a ``lease.stolen`` event. Expired leases are claimable without
+    ceremony (the active-lease check ignores them).
     """
     task = get_task(engine, task_id)
     if task is None:
@@ -196,9 +203,11 @@ def claim_task(
     now = _now()
     with engine.begin() as conn:
         held = _active_lock(conn, task_id)
-        if held is not None and held["owner"] != owner:
+        stealing = held is not None and held["owner"] != owner
+        if stealing and steal_reason is None:
             raise RuntimeError(
-                f"task {task_id!r} is leased by {held['owner']!r} until {held['expires_at']}"
+                f"task {task_id!r} is leased by {held['owner']!r} until {held['expires_at']}; "
+                "pass steal_reason to take a live lease"
             )
         conn.execute(
             text(
@@ -214,14 +223,24 @@ def claim_task(
             text("UPDATE tasks SET status = 'in_progress', version = version + 1, updated_at = :now WHERE id = :id"),
             {"id": task_id, "now": now},
         )
-    events.append_event(
-        engine,
-        "lease.acquired",
-        record_type="task",
-        record_id=task_id,
-        payload={"owner": owner, "lease_seconds": lease_seconds},
-        writer=owner,
-    )
+    if stealing:
+        events.append_event(
+            engine,
+            "lease.stolen",
+            record_type="task",
+            record_id=task_id,
+            payload={"previous_owner": held["owner"], "reason": steal_reason, "owner": owner},
+            writer=owner,
+        )
+    else:
+        events.append_event(
+            engine,
+            "lease.acquired",
+            record_type="task",
+            record_id=task_id,
+            payload={"owner": owner, "lease_seconds": lease_seconds},
+            writer=owner,
+        )
     task = get_task(engine, task_id)
     assert task is not None
     return task
@@ -250,26 +269,115 @@ def release_task(engine: Engine, task_id: str, *, owner: str) -> bool:
     return True
 
 
-def task_next(engine: Engine, *, owner: str | None = None) -> dict[str, Any] | None:
+_NEXT_CANDIDATE_SQL = (
+    f"SELECT {_TASK_COLUMNS} FROM tasks t WHERE t.status = 'todo' "
+    "AND NOT EXISTS (SELECT 1 FROM task_deps d JOIN tasks dep ON dep.id = d.depends_on_id "
+    "  WHERE d.task_id = t.id AND dep.status != 'done') "
+    "AND NOT EXISTS (SELECT 1 FROM locks l WHERE l.record_type = 'task' "
+    "  AND l.record_id = t.id AND l.expires_at > :now AND (:owner IS NULL OR l.owner != :owner)) "
+    "ORDER BY t.priority ASC, t.created_at ASC LIMIT 1"
+)
+
+#: Claim-on-next retry budget when another process wins the race between
+#: our SELECT and our INSERT (sync-design: atomic claim in task next).
+_CLAIM_RETRIES = 5
+
+
+def task_next(
+    engine: Engine,
+    *,
+    owner: str | None = None,
+    claim: bool = True,
+) -> dict[str, Any] | None:
     """Highest-priority ``todo`` task with no unresolved blockers.
 
     Skips tasks with a dependency that is not ``done`` and tasks leased by
     someone other than ``owner`` (an expired lease does not block).
+
+    When ``owner`` is given and ``claim`` is true, the lease is claimed
+    **atomically** in the same transaction as the SELECT
+    (``INSERT ... ON CONFLICT DO UPDATE ... WHERE expires_at < now OR
+    owner = me``). A rowcount of 0 means another process claimed the task
+    between our SELECT and our INSERT; we retry with a fresh SELECT
+    (bounded). The claimed task moves to ``in_progress``.
     """
     now = _now()
-    with engine.connect() as conn:
-        row = conn.execute(
+    for _ in range(_CLAIM_RETRIES):
+        with engine.begin() as conn:
+            row = conn.execute(
+                text(_NEXT_CANDIDATE_SQL), {"now": now, "owner": owner}
+            ).mappings().first()
+            if row is None:
+                return None
+            if owner is None or not claim:
+                return dict(row)
+
+            existing = conn.execute(
+                text(
+                    "SELECT owner, expires_at FROM locks WHERE record_type = 'task' "
+                    "AND record_id = :id"
+                ),
+                {"id": row["id"]},
+            ).mappings().first()
+            result = conn.execute(
+                text(
+                    "INSERT INTO locks(record_type, record_id, owner, expires_at, heartbeat_at) "
+                    "VALUES ('task', :id, :owner, :expires, :now) "
+                    "ON CONFLICT(record_type, record_id) DO UPDATE SET "
+                    "owner = excluded.owner, expires_at = excluded.expires_at, "
+                    "heartbeat_at = excluded.heartbeat_at "
+                    "WHERE locks.expires_at < :now OR locks.owner = :owner"
+                ),
+                {
+                    "id": row["id"],
+                    "owner": owner,
+                    "expires": now + DEFAULT_LEASE_SECONDS,
+                    "now": now,
+                },
+            )
+            if result.rowcount == 0:
+                # Lost the race to another claimant; retry with a fresh SELECT.
+                continue
+            conn.execute(
+                text(
+                    "UPDATE tasks SET status = 'in_progress', version = version + 1, "
+                    "updated_at = :now WHERE id = :id"
+                ),
+                {"id": row["id"], "now": now},
+            )
+        event_type = "lease.renewed" if existing is not None and existing["owner"] == owner else "lease.acquired"
+        events.append_event(
+            engine,
+            event_type,
+            record_type="task",
+            record_id=row["id"],
+            payload={"owner": owner, "lease_seconds": DEFAULT_LEASE_SECONDS, "via": "task-next"},
+            writer=owner,
+        )
+        task = get_task(engine, row["id"])
+        assert task is not None
+        return task
+    return None
+
+
+def renew_lease(engine: Engine, task_id: str, *, owner: str) -> bool:
+    """Heartbeat: renew the live lease held by ``owner``. False if none held."""
+    now = _now()
+    with engine.begin() as conn:
+        result = conn.execute(
             text(
-                f"SELECT {_TASK_COLUMNS} FROM tasks t WHERE t.status = 'todo' "
-                "AND NOT EXISTS (SELECT 1 FROM task_deps d JOIN tasks dep ON dep.id = d.depends_on_id "
-                "  WHERE d.task_id = t.id AND dep.status != 'done') "
-                "AND NOT EXISTS (SELECT 1 FROM locks l WHERE l.record_type = 'task' "
-                "  AND l.record_id = t.id AND l.expires_at > :now AND (:owner IS NULL OR l.owner != :owner)) "
-                "ORDER BY t.priority ASC, t.created_at ASC LIMIT 1"
+                "UPDATE locks SET expires_at = :expires, heartbeat_at = :now "
+                "WHERE record_type = 'task' AND record_id = :id "
+                "AND owner = :owner AND expires_at > :now"
             ),
-            {"now": now, "owner": owner},
-        ).mappings().first()
-    return dict(row) if row else None
+            {
+                "id": task_id,
+                "owner": owner,
+                "expires": now + DEFAULT_LEASE_SECONDS,
+                "now": now,
+            },
+        )
+    return result.rowcount == 1
 
 
 def run_check(engine: Engine, task_id: str, *, writer: str = "cli", timeout: float = 60.0) -> dict[str, Any]:
@@ -348,6 +456,28 @@ def complete_task(engine: Engine, task_id: str, *, writer: str = "cli") -> dict[
         conn.execute(
             text("UPDATE tasks SET status = 'done', version = version + 1, updated_at = :now WHERE id = :id"),
             {"id": task_id, "now": now},
+        )
+        # Completion releases the live lease (task is terminal; sync-design).
+        held = conn.execute(
+            text(
+                "SELECT owner FROM locks WHERE record_type = 'task' AND record_id = :id "
+                "AND expires_at > :now"
+            ),
+            {"id": task_id, "now": now},
+        ).mappings().first()
+        if held is not None:
+            conn.execute(
+                text("DELETE FROM locks WHERE record_type = 'task' AND record_id = :id"),
+                {"id": task_id},
+            )
+    if held is not None:
+        events.append_event(
+            engine,
+            "lease.released",
+            record_type="task",
+            record_id=task_id,
+            payload={"owner": held["owner"], "via": "complete"},
+            writer=held["owner"],
         )
     events.append_event(
         engine,

@@ -98,6 +98,25 @@ audit → reflect) as *across the issue graph*.
   variety says absorbing capacity is bounded, so the issue body must
   carry the detail.
 
+## Work workflow
+
+Every change lands on `main` through **branch → PR → close**, with no
+direct pushes to `main` — this includes docs-only changes and small
+fixes. `main` has no branch protection, so this process is the only
+guard; a change that skips it is a process violation even when the
+content is fine.
+- **Branch**: one branch per issue, named `issue-<number>-<slug>`
+  (e.g. `issue-16-sync-leases`).
+- **PR**: opens against the issue it implements and says `Closes #<n>`;
+  the PR body summarises the diff and how each acceptance criterion is
+  met. A docs change that only records a decision may reference the
+  decision issue without closing it.
+- **Before merging**: run the checks the change touches (`just test`
+  and `just typecheck` for code, `just html` for docs), then audit the
+  diff against the issue's acceptance criteria (S3*).
+- **Close**: merge, then post the `[reflection]` comment (see Traces
+  and lessons above) and close the issue.
+
 ## Documentation workflow
 
 ```sh

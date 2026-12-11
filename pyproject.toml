@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "viable-agent-system"
+version = "0.1.0"
+description = "A developer-focused dashboard for developers using GitHub and GitHub issues, designed around Stafford Beer's Viable System Model"
+readme = "readme.md"
+requires-python = ">=3.12"
+dependencies = [
+    "click",
+    "mcp",
+    "pygithub",
+    "pyyaml",
+    "python-dotenv",
+    "sqlalchemy",
+    "textual",
+    "zope.component",
+    "zope.interface",
+]
+
+[project.scripts]
+viable-agent-system = "viable_agent_system.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

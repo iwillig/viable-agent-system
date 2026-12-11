@@ -8,9 +8,9 @@ A developer-focused dashboard for developers using GitHub and GitHub
 Issues. This tool is built using Textual and designed as a TUI and a
 CLI.
 
-> **Status: design stage.** The documentation in `docs/` is the
-> deliverable so far. The install and usage instructions below describe
-> the planned tool, which does not exist as code yet.
+> **Status: early skeleton.** The documentation in `docs/` is the main
+> deliverable. The package now installs and the CLI responds, but the
+> TUI, the MCP server, and the planning features are still planned.
 
 The full documentation lives in [docs/](docs/):
 
@@ -21,23 +21,30 @@ The full documentation lives in [docs/](docs/):
 - [VSM Research](docs/vsm-research.md) — detailed research on Stafford Beer's Viable System Model, with papers in `docs/papers/`.
 - [Keybinding Research](docs/keybinding-research.md) — Emacs/Vim mode research for the TUI.
 
-## Install (planned)
+## Install
 
 ### Development Install
 
-Development requires [just](https://github.com/casey/just).
+Development requires [just](https://github.com/casey/just) for the docs
+build:
 
 ```shell
-just install
+just install          # pipenv: pandoc filters for the docs build
+pip install -e .      # the tool itself, editable
 ```
 
 ### Pipx install
+
+Not published to PyPI yet. Once it is:
 
 ```shell
 pipx install viable-agent-system
 ```
 
-## Usage (planned)
+## Usage
+
+The CLI skeleton exists (`--help`, `--version`, and an `mcp` stub).
+The TUI and the real MCP server are planned.
 
 Launch the TUI:
 

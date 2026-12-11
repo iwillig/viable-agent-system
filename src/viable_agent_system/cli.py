@@ -120,7 +120,7 @@ def task_add(title, body, priority, parent, check_cmd, check_exit, db_flag):
 @click.option("--db", "db_flag", default=None)
 def task_show(task_id, db_flag):
     """Show one task with its trace."""
-    from . import tasks
+    from . import tasks, traces
 
     engine = _task_engine(db_flag)
     row = tasks.get_task(engine, task_id)
@@ -128,6 +128,58 @@ def task_show(task_id, db_flag):
         raise click.UsageError(f"no such task: {task_id}")
     for key, value in row.items():
         click.echo(f"{key}: {value}")
+    trace_rows = traces.list_traces(engine, task_id)
+    if trace_rows:
+        click.echo("trace:")
+        for entry in trace_rows:
+            click.echo(
+                f"  [{entry['type']}] {entry['content']} ({entry['writer']})"
+            )
+
+
+@main.group()
+def trace():
+    """Record and read task traces (ReAct/Reflexion)."""
+
+
+# Choices mirror traces.TRACE_TYPES (kept in sync by test_cli_trace_choices).
+_TRACE_TYPE_CHOICES = ["thought", "action", "observation", "reflection", "decision"]
+
+
+@trace.command("add")
+@click.argument("task_id")
+@click.option("--type", "trace_type", required=True, type=click.Choice(_TRACE_TYPE_CHOICES))
+@click.option("--content", required=True)
+@click.option("--writer", default=None)
+@click.option("--db", "db_flag", default=None)
+def trace_add(task_id, trace_type, content, writer, db_flag):
+    """Add a trace entry to a task."""
+    from . import traces
+
+    engine = _task_engine(db_flag)
+    try:
+        row = traces.add_trace(
+            engine, task_id, trace_type, content, writer=writer or _default_writer()
+        )
+    except (KeyError, traces.UnknownTraceTypeError) as exc:
+        raise click.UsageError(str(exc)) from exc
+    click.echo(f"added trace {row['id']} [{row['type']}]")
+
+
+@trace.command("list")
+@click.argument("task_id")
+@click.option("--db", "db_flag", default=None)
+def trace_list(task_id, db_flag):
+    """List a task's trace in chronological order."""
+    from . import traces
+
+    engine = _task_engine(db_flag)
+    rows = traces.list_traces(engine, task_id)
+    if not rows:
+        click.echo("(no traces)")
+        return
+    for entry in rows:
+        click.echo(f"[{entry['type']}] {entry['content']} ({entry['writer']})")
 
 
 @task.command("list")

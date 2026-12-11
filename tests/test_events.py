@@ -104,7 +104,13 @@ def test_no_code_path_mutates_or_removes(engine):
         and callable(obj)
         and getattr(obj, "__module__", None) == events.__name__
     }
-    assert public_api == {"append_event", "read_events", "head_hash", "canonical_hash"}
+    assert public_api == {
+        "append_event",
+        "read_events",
+        "head_hash",
+        "canonical_hash",
+        "verify_chain",  # read-only walk (issue #34)
+    }
 
     # And the database refuses any mutation attempt:
     with pytest.raises(IntegrityError, match="events is append-only"):

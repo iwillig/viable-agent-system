@@ -119,6 +119,39 @@ def append_event(
     return dict(row)
 
 
+def verify_chain(engine: Engine) -> list[str]:
+    """Walk the hash chain; return a list of problems (empty = intact).
+
+    Each event's ``prev_hash`` must equal the canonical hash of its
+    predecessor (``"genesis"`` for the first). Because every link is
+    recomputed, a tampered row (UPDATE) or a removed row (DELETE) breaks
+    the link at the *next* event and is reported there. Returns human-
+    readable problem descriptions; issue #34's ``vas verify`` CLI wraps it.
+    """
+    with engine.connect() as conn:
+        rows = [
+            dict(row)
+            for row in conn.execute(
+                text(
+                    "SELECT uuid, seq, type, record_type, record_id, payload, "
+                    "source, writer, created_at, prev_hash FROM events ORDER BY seq ASC"
+                )
+            ).mappings().all()
+        ]
+
+    problems: list[str] = []
+    prev_row: dict[str, Any] | None = None
+    for row in rows:
+        expected = GENESIS_HASH if prev_row is None else canonical_hash(prev_row)
+        if row["prev_hash"] != expected:
+            problems.append(
+                f"seq {row['seq']} ({row['uuid']}): prev_hash mismatch — "
+                f"expected {expected}, stored {row['prev_hash']}"
+            )
+        prev_row = row
+    return problems
+
+
 def read_events(
     engine: Engine,
     *,

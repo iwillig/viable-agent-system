@@ -45,6 +45,65 @@ def mcp():
     serve()
 
 
+@main.command("demo")
+@click.option("--db", "db_flag", default=None)
+def demo_cmd(db_flag: str | None):
+    """Run the scripted Gate 1 scenario end-to-end on the local graph."""
+    from . import events, tasks, traces
+
+    engine = _task_engine(db_flag)
+    writer = _default_writer()
+
+    def say(message: str) -> None:
+        click.echo(message)
+
+    task = tasks.add_task(
+        engine,
+        "Demo: ship the feature",
+        body="scripted Gate 1 scenario",
+        check_cmd="exit 1",  # deliberately broken at first
+        writer=writer,
+    )
+    say(f"1. added task {task['id']} with a failing check (exit 1)")
+    traces.add_trace(engine, task["id"], "thought", "plan: implement, then prove with the check", writer=writer)
+
+    try:
+        tasks.complete_task(engine, task["id"], writer=writer)
+    except tasks.CheckFailedError as exc:
+        say(f"2. complete refused: {exc}")
+    else:  # pragma: no cover - demo integrity
+        raise SystemExit("demo broken: completion was not blocked")
+
+    traces.add_trace(engine, task["id"], "action", "fix the bug so the check passes", writer=writer)
+    tasks.update_task(engine, task["id"], check_cmd="exit 0", writer=writer)
+    say("3. fixed the check (now exit 0)")
+    traces.add_trace(engine, task["id"], "observation", "check runs green", writer=writer)
+
+    done = tasks.complete_task(engine, task["id"], writer=writer)
+    say(f"4. completed {done['id']} (status {done['status']}, check {done['check_result']})")
+    traces.add_trace(
+        engine, task["id"], "reflection", "worked: harness gate; failed: none", writer=writer
+    )
+
+    shown = tasks.get_task(engine, task["id"])
+    assert shown is not None
+    say("")
+    say(
+        f"task: {shown['title']} [{shown['status']}] "
+        f"check_result={shown['check_result']} version={shown['version']}"
+    )
+    say("trace:")
+    for entry in traces.list_traces(engine, task["id"]):
+        say(f"  [{entry['type']}] {entry['content']}")
+
+    problems = events.verify_chain(engine)
+    if problems:
+        for problem in problems:
+            say(problem)
+        raise SystemExit(1)
+    say("event log chain intact")
+
+
 @main.command("verify")
 @click.option("--db", "db_flag", default=None)
 def verify_cmd(db_flag: str | None):

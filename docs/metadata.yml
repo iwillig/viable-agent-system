@@ -7,6 +7,7 @@ toc-title: "Table of Contents"
 plantuml-format: svg
 sections:
   - design.md
+  - vision.md
   - planning.md
   - technical-architecture.md
   - configuration.md

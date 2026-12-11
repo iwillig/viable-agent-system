@@ -74,12 +74,23 @@ Remaining to settle *while* executing (do not block Phase 1 on these):
 - Whether local sub-issues ever mirror as remote sub-tasks — configurability
   default, settle at Phase 2 gate.
 
-**Issue tracking:** Phase 1.0 is filed as issue **#39**; Phase 1 steps are
-filed as issues #31–#35 (1.1 → #31, 1.2 → #32, 1.3 → #33, 1.4 → #34,
-1.5 → #35) with `blocked` labels encoding the dependency order: **#31 needs
-#39**; #32/#33 need #31; #34 needs #33; #35 needs #32+#33. Phase 2 is tracked
-as #16, whose body plus `docs/sync-design.md` are the canonical spec for that
-phase — this plan defers to them on any conflict.
+**Issue tracking:** the plan is expressed as a GitHub issue graph — one
+epic per phase, one issue per step, linked with GitHub sub-issues and
+`blocked` labels + comments naming blockers. Mapping:
+
+| Phase | Epic | Step issues |
+| --- | --- | --- |
+| 1.0 | #39 (single-issue phase) | — |
+| 1 | #52 | #31, #32, #33, #34, #35 |
+| 2 | #16 (canonical spec: body + `docs/sync-design.md`) | — |
+| 3 | #53 | #41, #42, #43, #44 |
+| 4 | #54 | #45, #46, #47 |
+| 5 | #55 | #48, #49 |
+| 6 | #56 | #50, #51 |
+
+Dependency order: **#39 → #31 → (#32 ∥ #33) → #34/#35**; #16 after Phase 1;
+Phases 3–6 follow their epic's gate. This plan defers to #16 +
+`docs/sync-design.md` on any conflict in Phase 2.
 
 ## Phase 1.0 — published-CLI foundations (before schema)
 

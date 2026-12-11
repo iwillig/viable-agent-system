@@ -9,8 +9,9 @@ Issues. This tool is built using Textual and designed as a TUI and a
 CLI.
 
 > **Status: early skeleton.** The documentation in `docs/` is the main
-> deliverable. The package now installs and the CLI responds, but the
-> TUI, the MCP server, and the planning features are still planned.
+> deliverable. The package installs, the CLI responds, and `mcp` serves
+> a minimal MCP stdio server (no tools yet); the TUI and the planning
+> features are still planned.
 
 The full documentation lives in [docs/](docs/):
 
@@ -43,8 +44,8 @@ pipx install viable-agent-system
 
 ## Usage
 
-The CLI skeleton exists (`--help`, `--version`, and an `mcp` stub).
-The TUI and the real MCP server are planned.
+The CLI exists (`--help`, `--version`, `mcp`). `mcp` serves a minimal
+MCP stdio server with no tools registered yet. The TUI is planned.
 
 Launch the TUI:
 

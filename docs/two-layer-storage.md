@@ -109,6 +109,52 @@ This resolves the accountability/privacy tension cleanly: **outcomes visible,
 process private.** The organization can always answer "what happened and is it
 done"; it cannot (and should not) see the review matrix or the traces.
 
+### Configurability and template plans
+
+The projection rung is **configurable**, not fixed. The maintainer plans at a
+finer granularity with the LLM than he wants to represent in Asana or GitHub,
+so the contract must let him choose — per work-template, or globally — how much
+of the local graph crosses.
+
+A key local-only concept this enables is the **template plan**: a recurring
+structured set of sub-steps — e.g. *review the codebase → write a failing test →
+write the implementation → make the test pass → review*. Template plans repeat
+across plans and are tracked locally as first-class nodes (with their own
+sub-steps and traces), but are **not** necessarily projected: the remote graph
+sees the outcome ("feature X implemented, tests pass"), while the template's
+inner loop stays in the local graph. Configurability is what lets the same
+template plan project coarsely for one audience and finely for another.
+
+## Primary and secondary events (synthetic events)
+
+The multi-tracker question (GitHub *and* Asana) is not really about
+double-counting. It is about **event cascades**: a single delivery is one
+**primary event**, and the tracker-specific consequences are **secondary
+(synthetic) events** that fan off it.
+
+Example: merging PR #123 is the primary event. From it derive secondaries —
+close GitHub issue #45, move the Asana task to done, mark the local task
+completed. One delivery, many secondaries.
+
+```{.plantuml caption="A primary delivery event fans out to tracker-specific secondary (synthetic) events"}
+!include diagrams/two-layer-events.plantuml
+```
+
+Structure:
+
+- The **primary event** is recorded once in the append-only event log (source =
+  the actor or system that caused the delivery).
+- Each tracker-specific consequence is a **secondary event** with
+  `source = system` (synthetic), linked back to the primary by id. Secondaries
+  are derived, never hand-authored, so they can be regenerated or replayed.
+- A failing secondary does not silently desync: it is itself an event, and the
+  leases/OCC rules of [Sync Design](sync-design.md) govern its retry.
+
+This makes multi-tracker coordination a fan-out from one truth (the primary
+event) rather than two peers each trying to stay current — which also dissolves
+the double-counting worry: there is one delivery, and the secondaries are just
+its projections into each tracker.
+
 ## Accountability framing (VSM)
 
 The remote tracker is the **algedonic / S3-audit interface** between the
@@ -148,20 +194,28 @@ Design implications for the local graph:
 - **Projection mapping**: a table (extending `sync_state`) linking local nodes
   to remote ids, plus the granularity policy that decides what projects.
 - **Raw appendix**: a local store for unprojected raw information, explicitly
-  not pushed to GitHub issues.
+  not pushed to GitHub issues. It lives in the local system the maintainer
+  fully controls and can query directly (the same SQLite database, in a
+  dedicated table or sidecar file) — not in any remote tracker.
 - **Remote adapters**: GitHub and Asana behind a generic tracker interface, so
   the projection contract is expressed once and applied per adapter.
 
-## Open questions
+## Resolved decisions (maintainer, 2026-12-11)
 
-- Does the outcome-node projection collapse a local task's *sub-issues* into
-  the remote task, or mirror them as remote sub-issues / sub-tasks? (Depends on
-  how much the org plans at sub-task granularity.)
-- Where does the "raw appendix" live — same SQLite DB in a separate table, or a
-  separate store?
-- How does a multi-tracker world (GitHub *and* Asana) avoid double-counting one
-  outcome across two remote systems? (Likely: one accountable remote node per
-  outcome, the other tracker gets a cross-link.)
+1. **Projection granularity is configurable, and template plans stay local.**
+   The maintainer plans finer with the LLM than he wants in Asana/GitHub, so the
+   rung is a per-template / global setting. Recurring structured sub-step sets
+   (template plans) are tracked locally and need not be projected.
+2. **The raw appendix lives in the local, user-controlled, queryable store** —
+   the local SQLite system, never on a remote tracker.
+3. **Multi-tracker coordination is a primary/secondary event cascade, not
+   double-counting.** One primary delivery event fans out to synthetic secondary
+   events per tracker (see above).
+
+Remaining open: whether a local task's sub-issues ever mirror as remote
+sub-tasks for a given audience (a configurability default to pick), and whether
+the raw appendix is a table in the same DB or a sidecar (an implementation
+detail).
 
 ## Sources
 

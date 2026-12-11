@@ -12,6 +12,8 @@ import sys
 from pathlib import Path
 
 import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from click.testing import CliRunner
 from sqlalchemy import create_engine, text
 
@@ -19,6 +21,15 @@ from viable_agent_system import __version__, db, paths
 from viable_agent_system.cli import main
 
 PACKAGE_MIGRATIONS = Path(db.MIGRATIONS_DIR)
+
+
+def _bundled_head() -> str:
+    """The head revision of the bundled migration set (never hardcode it)."""
+    cfg = Config()
+    cfg.set_main_option("script_location", str(PACKAGE_MIGRATIONS))
+    head = ScriptDirectory.from_config(cfg).get_current_head()
+    assert head is not None
+    return head
 
 
 @pytest.fixture()
@@ -100,9 +111,10 @@ def test_engine_sets_pragmas(xdg):
 
 def test_init_creates_schema_and_is_idempotent(runner, xdg):
     db_path = xdg / "init.db"
+    head = _bundled_head()
     first = runner.invoke(main, ["init", "--db", str(db_path)])
     assert first.exit_code == 0, first.output
-    assert "schema 0001" in first.output
+    assert f"schema {head}" in first.output
 
     engine = db.make_engine(db_path)
     assert "vas_meta" in _tables(engine)
@@ -111,7 +123,7 @@ def test_init_creates_schema_and_is_idempotent(runner, xdg):
         app_version = conn.execute(
             text("SELECT value FROM vas_meta WHERE key='app_version'")
         ).scalar()
-    assert version == "0001"
+    assert version == head
     assert app_version == __version__
 
     second = runner.invoke(main, ["init", "--db", str(db_path)])
@@ -199,6 +211,7 @@ def test_concurrent_startups_both_succeed(xdg):
         for _ in range(2)
     ]
     results = [p.communicate(timeout=60) for p in procs]
+    head = _bundled_head()
     for proc, (out, err) in zip(procs, results):
         assert proc.returncode == 0, err
-        assert out.strip() == "0001"
+        assert out.strip() == head

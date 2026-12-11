@@ -26,6 +26,10 @@ Set `human_reviewed: true` once a human has reviewed the document.
 ## Repository layout
 
 - `readme.md` — entry point: overview, install, and usage only.
+- `CHANGELOG.md` — notable changes, newest first (see "Change log and
+  development notes" below).
+- `DEVELOPMENT_NOTES.md` — the high-level record of how we're approaching the
+  project: a project summary plus a dated idea/decision log (see below).
 - `docs/` — long-form documentation, managed like
   [symbolic-systems](../symbolic-systems/docs/):
   - `docs/metadata.yml` — pandoc metadata; the `sections` list defines
@@ -116,6 +120,28 @@ content is fine.
   diff against the issue's acceptance criteria (S3*).
 - **Close**: merge, then post the `[reflection]` comment (see Traces
   and lessons above) and close the issue.
+
+## Change log and development notes
+
+Two root-level artifacts track the project's direction over time. Maintain
+both in the same branch → PR as the change they describe.
+
+- `CHANGELOG.md` records notable changes under `## [Unreleased]` until a
+  version cuts (then entries move under the version heading), grouped Added /
+  Changed / Deprecated / Removed / Fixed / Security. Add an entry whenever a
+  change lands that a user or a future agent would want to know about.
+- `DEVELOPMENT_NOTES.md` is the high-level record of how we're approaching the
+  project: a project summary plus a dated **idea log**. When the maintainer
+  explicitly asks for a summary of an idea or decision to be captured, add it
+  here; also add an entry on your own when a significant idea, decision, or
+  pivot lands, so the reasoning survives across sessions. Keep entries dated,
+  concise, and about the *why*, not the diff (the diff lives in the changelog
+  and the issues).
+
+These are the repo's own S4 / S5 memory: the changelog is the audit trail, the
+development notes are the institutional memory that keeps a fresh agent from
+re-deriving settled direction. Refresh the DEVELOPMENT_NOTES.md project
+summary when the project's state changes materially.
 
 ## Documentation workflow
 

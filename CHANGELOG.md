@@ -1,0 +1,35 @@
+---
+agent: pi (qwen4-35b-a3b-ud-q4)
+created: 2026-12-11
+human_reviewed: false
+---
+
+# Changelog
+
+Notable changes to the Viable Agent System, newest first. Entries live under
+`## [Unreleased]` until a version cuts, then move under the version heading.
+Groupings follow [Keep a Changelog](https://keepachangelog.com/): Added,
+Changed, Deprecated, Removed, Fixed, Security.
+
+Add an entry whenever a change lands that a user or a future agent would want
+to know about — a new feature, a decision that changes direction, or a removed
+or renamed concept. The reasoning behind a change belongs in
+[DEVELOPMENT_NOTES.md](DEVELOPMENT_NOTES.md) and the issue graph; this file is
+the audit trail of *what* changed.
+
+## [Unreleased]
+
+### Added
+
+- Vision document (`docs/vision.md`) and a committed PDF (`docs/vision.pdf`)
+  formalizing the execution loop, the VSM mapping, the three-component
+  architecture, the two-tier storage model, and the tracker integrations
+  (issue #19, PR #20).
+- `CHANGELOG.md` and `DEVELOPMENT_NOTES.md`, plus an AGENTS.md section
+  describing how to maintain them (issue #21).
+
+### Notes
+
+- The four research documents from issue #18 (LLM planning survey, evidence
+  deep-read, agent task models, agent execution) are written and reviewed but
+  not yet landed; they will get entries here when they merge.

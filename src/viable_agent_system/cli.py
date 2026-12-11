@@ -45,6 +45,21 @@ def mcp():
     serve()
 
 
+@main.command("verify")
+@click.option("--db", "db_flag", default=None)
+def verify_cmd(db_flag: str | None):
+    """Verify the event log hash chain (tamper-evidence)."""
+    from . import events
+
+    engine = _task_engine(db_flag)
+    problems = events.verify_chain(engine)
+    if problems:
+        for problem in problems:
+            click.echo(problem, err=True)
+        raise SystemExit(1)
+    click.echo("event log chain intact")
+
+
 @main.command("init")
 @click.option(
     "--db",

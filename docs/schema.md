@@ -108,8 +108,14 @@ Promotion of a fact to a lesson is an agent/manual action, not a schema event.
 
 | column | type | notes |
 | --- | --- | --- |
-| `uuid` | TEXT PK | global UUID (#16) |
-| `seq` | INTEGER UNIQUE NOT NULL | monotonic logical clock (D4); AUTOINCREMENT |
+| `uuid` | TEXT NOT NULL UNIQUE | global UUID (#16) |
+| `seq` | INTEGER PRIMARY KEY AUTOINCREMENT | monotonic logical clock (D4) |
+
+> **Implementation clarification (2026-12-11, #31):** SQLite only permits
+> `AUTOINCREMENT` on an `INTEGER PRIMARY KEY`, so `seq` — the clock that must
+> be monotonic and never reused — is the integer primary key, and `uuid`
+> carries `NOT NULL UNIQUE`. Functionally identical to the original prose;
+> `seq` remains the logical clock.
 | `type` | TEXT NOT NULL | e.g. `task.created`, `task.status_changed`, `check.run`, `lease.acquired`, `lease.expired`, `sync.pushed`, `sync.rejected`, `sync.imported` |
 | `record_type` | TEXT | e.g. `task` |
 | `record_id` | TEXT | |

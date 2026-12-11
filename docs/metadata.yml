@@ -15,4 +15,4 @@ sections:
   - click-testing-research.md
   - hypothesis-research.md
   - ty-research.md
-  - crdt-sync-research.md
+  - sync-design.md

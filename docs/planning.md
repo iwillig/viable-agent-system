@@ -114,6 +114,18 @@ remote task tracker (GitHub Issues) configured in
 [Configuration](configuration.md). The local database is authoritative
 for agent-managed state; the remote tracker is the organization's view.
 
+Sync between the two is bidirectional and lossless: no policy may
+silently overwrite a concurrent edit. The model is **per-task leases
+plus optimistic concurrency** — agents serialize on per-task lease
+locks (deadline-bounded, heartbeat-renewed) in the local store, and
+every record carries a version so a push to GitHub happens only when
+the remote provably has not moved since we last read it. Concurrent
+edits that cannot be proven safe are rejected and marked
+`needs_review` for human resolution. An append-only event log records
+every mutation (local or imported from GitHub) for audit. Full design,
+including why CRDTs were considered and rejected, in
+[Sync Design](sync-design.md).
+
 ## Interfaces
 
 The planning feature is exposed through all three interfaces

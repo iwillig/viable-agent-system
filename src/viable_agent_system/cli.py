@@ -394,16 +394,23 @@ def task_release(task_id, owner, db_flag):
 @click.option("--owner", default=None)
 @click.option("--db", "db_flag", default=None)
 def task_conflicts(owner, db_flag):
-    """List tasks leased by someone other than this owner."""
-    from . import tasks
+    """List lease conflicts and records awaiting human review."""
+    from . import sync, tasks
 
     engine = _task_engine(db_flag)
-    rows = tasks.conflicting_tasks(engine, owner=owner or _default_writer())
-    if not rows:
+    leased = tasks.conflicting_tasks(engine, owner=owner or _default_writer())
+    review = sync.review_tasks(engine)
+    if not leased and not review:
         click.echo("(no conflicts)")
         return
-    for row in rows:
-        click.echo(_format_task(row))
+    if leased:
+        click.echo("leased by others:")
+        for row in leased:
+            click.echo(f"  {_format_task(row)}")
+    if review:
+        click.echo("needs review (sync conflicts):")
+        for row in review:
+            click.echo(f"  {_format_task(row)}")
 
 
 @task.command("dep")

@@ -1,8 +1,34 @@
 """Command-line interface for viable-agent-system."""
 
+import getpass
+import os
+
 import click
 
 from . import __version__
+
+
+def _default_writer() -> str:
+    return os.environ.get("VAS_WRITER") or getpass.getuser()
+
+
+def _task_engine(db_flag: str | None):
+    """Resolve the DB (flag > env > config > platform default) and ensure schema."""
+    from . import db, paths
+
+    resolved = paths.resolve(db_flag)
+    resolved.db_path.parent.mkdir(parents=True, exist_ok=True)
+    engine = db.make_engine(resolved.db_path)
+    db.ensure_migrated(engine)
+    return engine
+
+
+def _format_task(row: dict) -> str:
+    check = row["check_cmd"] or "-"
+    return (
+        f"{row['id']}  [{row['status']}]  p{row['priority']}  v{row['version']}  "
+        f"{row['title']}  (check: {check})"
+    )
 
 
 @click.group()
@@ -41,6 +67,220 @@ def init_cmd(db_flag: str | None):
     engine = db.make_engine(resolved.db_path)
     version = db.ensure_migrated(engine)
     click.echo(f"Initialized {resolved.db_path} at schema {version} (source: {resolved.source})")
+
+
+@main.group()
+def task():
+    """Manage the local task graph."""
+
+
+@task.command("add")
+@click.option("--title", required=True)
+@click.option("--body", default=None)
+@click.option("--priority", default=2, type=int, show_default=True)
+@click.option("--parent", default=None, help="Parent task id (sub-issue).")
+@click.option("--check", "check_cmd", default=None, help="Harness check: shell command.")
+@click.option("--check-exit", default=0, type=int, show_default=True, help="Expected exit code.")
+@click.option("--db", "db_flag", default=None)
+def task_add(title, body, priority, parent, check_cmd, check_exit, db_flag):
+    """Add a task (status todo)."""
+    from . import tasks
+
+    engine = _task_engine(db_flag)
+    row = tasks.add_task(
+        engine,
+        title,
+        body=body,
+        priority=priority,
+        parent_id=parent,
+        check_cmd=check_cmd,
+        check_exit=check_exit,
+        writer=_default_writer(),
+    )
+    click.echo(f"added {row['id']}")
+
+
+@task.command("show")
+@click.argument("task_id")
+@click.option("--db", "db_flag", default=None)
+def task_show(task_id, db_flag):
+    """Show one task with its trace."""
+    from . import tasks
+
+    engine = _task_engine(db_flag)
+    row = tasks.get_task(engine, task_id)
+    if row is None:
+        raise click.UsageError(f"no such task: {task_id}")
+    for key, value in row.items():
+        click.echo(f"{key}: {value}")
+
+
+@task.command("list")
+@click.option("--status", default=None)
+@click.option("--db", "db_flag", default=None)
+def task_list(status, db_flag):
+    """List tasks in queue order (priority, then age)."""
+    from . import tasks
+
+    engine = _task_engine(db_flag)
+    rows = tasks.list_tasks(engine, status=status)
+    if not rows:
+        click.echo("(no tasks)")
+        return
+    for row in rows:
+        click.echo(_format_task(row))
+
+
+@task.command("update")
+@click.argument("task_id")
+@click.option("--title", default=None)
+@click.option("--body", default=None)
+@click.option("--status", default=None)
+@click.option("--priority", default=None, type=int)
+@click.option("--check", "check_cmd", default=None)
+@click.option("--check-exit", default=None, type=int)
+@click.option("--db", "db_flag", default=None)
+def task_update(task_id, title, body, status, priority, check_cmd, check_exit, db_flag):
+    """Update task fields (bumps the OCC version)."""
+    from . import tasks
+
+    engine = _task_engine(db_flag)
+    fields = {
+        name: value
+        for name, value in (
+            ("title", title),
+            ("body", body),
+            ("status", status),
+            ("priority", priority),
+            ("check_cmd", check_cmd),
+            ("check_exit", check_exit),
+        )
+        if value is not None
+    }
+    if not fields:
+        raise click.UsageError("nothing to update")
+    try:
+        row = tasks.update_task(engine, task_id, writer=_default_writer(), **fields)
+    except (KeyError, ValueError) as exc:
+        raise click.UsageError(str(exc)) from exc
+    click.echo(f"updated {row['id']} -> v{row['version']}")
+
+
+@task.command("check")
+@click.argument("task_id")
+@click.option("--db", "db_flag", default=None)
+def task_check(task_id, db_flag):
+    """Run the task's harness check now and record the outcome."""
+    from . import tasks
+
+    engine = _task_engine(db_flag)
+    try:
+        result = tasks.run_check(engine, task_id, writer=_default_writer())
+    except KeyError as exc:
+        raise click.UsageError(str(exc)) from exc
+    if result["passed"] is None:
+        click.echo("no check defined")
+        return
+    status = "pass" if result["passed"] else "fail"
+    click.echo(f"check {status}: exit {result['exit']} (expected {result['expected']})")
+    if not result["passed"]:
+        raise SystemExit(1)
+
+
+@task.command("next")
+@click.option("--owner", default=None, help="Skip leases held by others than this owner.")
+@click.option("--db", "db_flag", default=None)
+def task_next(owner, db_flag):
+    """Print the next ready task (highest priority, no blockers, unleased)."""
+    from . import tasks
+
+    engine = _task_engine(db_flag)
+    row = tasks.task_next(engine, owner=owner)
+    if row is None:
+        click.echo("(nothing ready)")
+        return
+    click.echo(row["id"])
+
+
+@task.command("claim")
+@click.argument("task_id")
+@click.option("--owner", default=None, help="Lease owner (default: VAS_WRITER or user).")
+@click.option("--lease", "lease_seconds", default=300.0, type=float, show_default=True)
+@click.option("--db", "db_flag", default=None)
+def task_claim(task_id, owner, lease_seconds, db_flag):
+    """Acquire the lease on a task (moves it to in_progress)."""
+    from . import tasks
+
+    engine = _task_engine(db_flag)
+    try:
+        row = tasks.claim_task(engine, task_id, owner=owner or _default_writer(), lease_seconds=lease_seconds)
+    except (KeyError, RuntimeError) as exc:
+        raise click.UsageError(str(exc)) from exc
+    click.echo(f"claimed {row['id']} (status {row['status']})")
+
+
+@task.command("complete")
+@click.argument("task_id")
+@click.option("--db", "db_flag", default=None)
+def task_complete(task_id, db_flag):
+    """Complete a task — gated on a recorded passing harness check."""
+    from . import tasks
+
+    engine = _task_engine(db_flag)
+    try:
+        row = tasks.complete_task(engine, task_id, writer=_default_writer())
+    except (KeyError, tasks.CheckFailedError) as exc:
+        click.echo(f"blocked: {exc}", err=True)
+        raise SystemExit(1) from exc
+    click.echo(f"completed {row['id']} (status {row['status']})")
+
+
+@task.command("release")
+@click.argument("task_id")
+@click.option("--owner", default=None)
+@click.option("--db", "db_flag", default=None)
+def task_release(task_id, owner, db_flag):
+    """Release the lease on a task (owner only)."""
+    from . import tasks
+
+    engine = _task_engine(db_flag)
+    try:
+        released = tasks.release_task(engine, task_id, owner=owner or _default_writer())
+    except RuntimeError as exc:
+        raise click.UsageError(str(exc)) from exc
+    click.echo("released" if released else "no live lease")
+
+
+@task.command("conflicts")
+@click.option("--owner", default=None)
+@click.option("--db", "db_flag", default=None)
+def task_conflicts(owner, db_flag):
+    """List tasks leased by someone other than this owner."""
+    from . import tasks
+
+    engine = _task_engine(db_flag)
+    rows = tasks.conflicting_tasks(engine, owner=owner or _default_writer())
+    if not rows:
+        click.echo("(no conflicts)")
+        return
+    for row in rows:
+        click.echo(_format_task(row))
+
+
+@task.command("dep")
+@click.argument("task_id")
+@click.option("--depends-on", required=True)
+@click.option("--db", "db_flag", default=None)
+def task_dep(task_id, depends_on, db_flag):
+    """Record that TASK_ID is blocked by DEPENDS-ON."""
+    from . import tasks
+
+    engine = _task_engine(db_flag)
+    try:
+        tasks.add_dependency(engine, task_id, depends_on, writer=_default_writer())
+    except KeyError as exc:
+        raise click.UsageError(str(exc)) from exc
+    click.echo(f"{task_id} now blocked by {depends_on}")
 
 
 @main.group()

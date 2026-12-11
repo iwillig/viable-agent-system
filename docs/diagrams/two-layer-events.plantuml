@@ -1,0 +1,32 @@
+@startuml
+' Primary/secondary event cascade (synthetic events): one primary delivery
+' event fans out to tracker-specific secondary events; all are recorded in the
+' append-only local event log. Secondaries are synthetic (source=system),
+' derived from the primary rather than hand-authored.
+skinparam rectangle {
+  FontSize 12
+  BackgroundColor<<primary>> #E8F0FE
+  BackgroundColor<<secondary>> #F2F2F2
+  BackgroundColor<<log>> #E7F4E7
+}
+skinparam ArrowFontSize 10
+skinparam nodesep 40
+skinparam ranksep 50
+
+rectangle "**primary event**\nPR #123 merged\n(one delivery)" as P <<primary>>
+rectangle "secondary\nGitHub issue #45 -> closed" as S1 <<secondary>>
+rectangle "secondary\nAsana task -> done" as S2 <<secondary>>
+rectangle "secondary\nlocal task -> completed" as S3 <<secondary>>
+rectangle "**event log**\nappend-only" as L <<log>>
+
+P -down-> S1
+P -down-> S2
+P -down-> S3
+P -right-> L : record
+
+note right of L
+  Secondaries are **synthetic** (source=system):
+  derived from the primary, never hand-authored.
+  One primary, many secondaries, one delivery.
+end note
+@enduml

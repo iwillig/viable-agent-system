@@ -70,6 +70,21 @@ The maintainer's framing that now anchors the design (captured in
   metrics). "Agent declares done, work isn't done" is the largest single
   failure family in the literature.
 
+### 2026-12-11 — Two-layer storage settled: configurable granularity, local raw appendix, primary/secondary events
+
+Follow-up to the vision framing, captured in `docs/two-layer-storage.md`
+(issue #23):
+
+- **Projection granularity is configurable** per work-template; template plans
+  (recurring sub-step sets like review → failing test → implement → pass →
+  review) live local and need not be projected to Asana/GitHub.
+- **The raw appendix is local** — in the user-controlled, queryable SQLite
+  store, never on a remote tracker.
+- **Multi-tracker coordination is a primary/secondary synthetic-event
+  cascade:** one primary delivery event (e.g. PR merged) fans out to synthetic
+  secondaries (close the GitHub issue, move the Asana task), all recorded in the
+  event log. Not double-counting — one delivery, many projections.
+
 ### Backfill note
 
 The idea log starts here. Earlier decisions live in the issue graph and the

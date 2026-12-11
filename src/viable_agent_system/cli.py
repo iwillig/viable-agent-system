@@ -13,8 +13,10 @@ def main():
 
 @main.command()
 def mcp():
-    """Expose the MCP server over stdio (planned, not implemented)."""
-    click.echo("The MCP server is planned but not implemented yet.")
+    """Expose the MCP server over stdio."""
+    from .mcp_server import main as serve
+
+    serve()
 
 
 if __name__ == "__main__":

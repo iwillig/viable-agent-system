@@ -1,0 +1,77 @@
+---
+agent: pi (qwen4-35b-a3b-ud-q4)
+created: 2026-12-11
+human_reviewed: false
+---
+
+# Development Notes
+
+The high-level record of how we're approaching the Viable Agent System: a
+summary of where the project stands, and a dated log of the ideas and
+decisions that shape it. The maintainer explicitly asks for summaries of his
+ideas to be captured here; agents also add an entry when a significant idea,
+decision, or pivot lands, so the reasoning survives across sessions and a
+fresh agent does not re-derive settled direction.
+
+This is the repo's own S4 (institutional memory) and S5 (policy) surface: the
+[Changelog](../CHANGELOG.md) is the audit trail of *what* changed; these notes
+are the memory of *why* and *how we're approaching it*.
+
+## Project summary
+
+The Viable Agent System (VAS) is a cybernetic layer over the engineer's
+existing task tracker. It treats a single engineer plus their coding agents as
+a viable organization and supplies the machinery the tracker lacks:
+coordination (S2), control (S3), audit (S3\*), and learning (S4), under the
+engineer's policy (S5). The core reframe: VAS is an **execution system**, and
+the Viable System Model is the framework that tells us what its control loop
+needs in order to be viable.
+
+Current state (2026-12-11): the package is a skeleton (a CLI and a minimal MCP
+stdio server; no tools registered yet). The documentation is the main
+deliverable and is in good shape — design (VSM), planning (tasks / traces /
+lessons / facts), technical architecture, sync design (leases + optimistic
+concurrency + event log), and a vision document tying it together. Four
+research documents (issue #18) ground the design in the literature. There is
+no product code beyond the skeleton yet; the next build step is the data model
+and task CRUD (Phase 1 of the vision roadmap), then agent identity and the
+sync machinery (issue #16).
+
+## Idea log
+
+### 2026-12-11 — The execution loop, two-tier storage, and three trackers
+
+The maintainer's framing that now anchors the design (captured in
+[docs/vision.md](docs/vision.md)):
+
+- **VAS is an execution system, not a dashboard.** Planning, delegation,
+  execution, and review are one control loop: plan & designate (S5+S3) →
+  execute (S1) → review & audit (S3+S3\*+algedonic) → learn (S4). The loop is
+  only viable when all four close; a pipeline missing any one degenerates into
+  a named pathology.
+- **Recursion is load-bearing.** Inside the agent organization the sub-agents
+  are S1 and the planner exercises S2/S3 over them; one level up, the whole
+  agent organization is S1 of the engineer, who is S5. The data model must
+  hold a full VSM at both levels (homomorphic recursion).
+- **Two-tier storage.** The local database is the full-fidelity system of
+  record; the remote tracker is a projected summary, not a peer copy. Sync is
+  per-task leases + optimistic concurrency + an append-only event log, so no
+  edit — agent or human — is ever silently overwritten. A dedicated storage
+  document will follow.
+- **The promise:** extend any remote task management system with detailed LLM
+  planning, seamlessly — the tracker stays the organization's view; VAS adds
+  the planning/execution layer underneath.
+- **Three trackers:** GitHub Issues (the implemented focus), Shortcut and
+  Asana (planned, not implemented yet). The sync boundary is defined against a
+  generic tracker interface so a new tracker is an adapter, not a redesign.
+- **Verification is the scarce resource.** A task's `check` must be
+  harness-enforced, not agent-self-reported; review runs execution against the
+  plan and objective instruments (linters, complexity scores, coverage, craft
+  metrics). "Agent declares done, work isn't done" is the largest single
+  failure family in the literature.
+
+### Backfill note
+
+The idea log starts here. Earlier decisions live in the issue graph and the
+design docs; backfill them as they surface so a fresh agent can read the
+direction, not just re-derive it.

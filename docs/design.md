@@ -27,50 +27,50 @@ The VSM defines these 5 systems.
 
 This forms a core System of Systems.
 
-The systems are *not* nested inside one another: each is a distinct
-function arranged around System 1, connected by control and feedback
-channels. Later literature commonly adds **System 3\***, an audit
-subsystem that checks System 3's control decisions respect System 1's
-identity — Beer's own 1984 paper presents five systems; 3\* comes from
-the follow-on literature.
+The 5 systems are not nested inside each other. Each one is a
+separate job arranged around System 1, connected by control and
+feedback channels. Later writing about the VSM usually adds a
+System 3\*, an audit job that checks System 3's control does not
+crush System 1. Beer's own 1984 paper describes 5 systems. 3\*
+comes from the literature that followed.
 
-## Recursion is homomorphic, not decorative
+## Recursion
 
 Beer's recursion theorem says every system is itself a viable system
-with the same five-part structure, and that the levels must be
-*homomorphic*: the same five systems must be identifiable at every
-recursion level. VAS therefore treats two levels — the engineer's
-organization and the engineer themself — and the data model must be
-able to instantiate a full VSM at **each** level, not just describe the
-organization level.
+with the same 5-part structure, and that the levels have to be
+homomorphic: the same 5 systems have to be identifiable at every
+level. In this project we consider 2 levels, the engineer's
+organization and the engineer themself. The data model has to hold a
+full VSM at each level, not just at the organization level.
 
-```{.plantuml caption="The five VSM systems, arranged around System 1"}
+```{.plantuml caption="The five VSM systems arranged around System 1"}
 !include diagrams/vsm-systems.plantuml
 ```
 
-## Open design question: System 3\* (audit)
+## System 3\*
 
-Should VAS include an explicit audit function — something that checks
-the coordination (S2) and optimization (S3) machinery is not degrading
-the work units (S1), e.g. code-quality checks on agent output or
-lesson-confidence audits? The [VSM Research](vsm-research.md) doc
-argues for treating it as a first-class design question; the answer is
-not yet decided.
+Whether VAS needs an explicit audit function is an open question. The
+candidates are code-quality checks on agent output and
+lesson-confidence audits. The [VSM Research](vsm-research.md) doc
+argues we should settle this one way or the other. We have not
+settled it yet.
 
-## Consequences for the design
+## Consequences
 
-- **Requisite variety bounds agent count.** The number of parallel
-  agents/tasks VAS can coordinate is limited by VAS's own absorbing
-  capacity, so the UI must reduce variety aggressively (filters,
-  summaries) rather than show everything.
-- **Pathology detection is a feature.** VAS can diagnose the
-  engineer–agent organization: S2 overload (too many parallel agents),
-  S4 starvation (no lessons captured), S5 confusion (unclear work
-  templates). The Reflexion lesson machinery in
-  [Planning](planning.md) is an S4 implementation.
-- **System Five is the engineer, not the tool.** Work templates and
-  acceptance criteria belong to the engineer; the system proposes, it
-  does not decide.
+Requisite variety bounds the number of agents. How many parallel
+agents VAS can coordinate is limited by how much variety VAS itself
+can absorb, so the UI should filter and summarize aggressively rather
+than show everything.
+
+Pathology detection is a feature. VAS can diagnose the
+engineer-agent organization: S2 overload (too many parallel agents),
+S4 starvation (no lessons captured), S5 confusion (unclear work
+templates). The Reflexion lesson machinery in [Planning](planning.md)
+is an S4 implementation.
+
+System 5 is the engineer, not the tool. Work templates and acceptance
+criteria belong to the engineer. The system should propose and the
+engineer should decide.
 
 The research behind this design — Beer's own papers, the recursion
 theorem, requisite variety, and VSM applications to software — is

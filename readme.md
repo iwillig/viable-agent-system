@@ -1,5 +1,9 @@
 # viable-agent-system
 
+**Note** This application is vibe coded with the help of Qwen4
+(`unsloth/qwen4-35b-a3b-ud-q4`) and is under active development.
+Please use with care.
+
 A developer-focused dashboard for developers using GitHub and GitHub
 issues. This tool is built using Textual and designed as a TUI and a
 CLI.

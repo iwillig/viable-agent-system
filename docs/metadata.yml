@@ -23,3 +23,4 @@ sections:
   - llm-planning-evidence-research.md
   - agent-task-models-research.md
   - agent-execution-research.md
+  - implementation-plan.md

@@ -50,7 +50,10 @@ is the *sequence and acceptance criteria*, not the reasoning.
 - Projected (remote) records carry **evidence pointers** into the local graph.
 - The append-only local log gets a **hash chain** for tamper-evidence.
 - Algedonic escalation is **event-triggered at thresholds**, not polled.
-- Parallel review runs aggregate by **recorded divergence**, not verdict count.
+  *(Deferred: implemented in Phase 4's pathology views, not before.)*
+- Parallel review runs aggregate by **recorded divergence**, not verdict
+  count. *(Deferred: the `review_runs` table is reserved in Phase 1.1 but the
+  parallel-review machinery itself is a Phase 4+ goal.)*
 
 ## Phase 0 — settle decisions (mostly done)
 
@@ -60,40 +63,69 @@ Remaining to settle *while* executing (do not block Phase 1 on these):
 
 - Agent identity scheme (keyed local identity vs tracker account) — settle at
   Phase 2 gate.
-- Raw appendix: table in the same SQLite DB vs sidecar — settle at Phase 1 gate.
+- ~~Raw appendix: table vs sidecar~~ **Resolved (issue #30): a dedicated
+  `appendix` table in the same SQLite DB** — local, user-controlled, queryable,
+  per the maintainer's decision; a sidecar can be added later without churn.
 - Whether local sub-issues ever mirror as remote sub-tasks — configurability
   default, settle at Phase 2 gate.
+
+**Issue tracking:** Phase 1 steps are filed as issues #31–#35 (1.1 → #31,
+1.2 → #32, 1.3 → #33, 1.4 → #34, 1.5 → #35) with `blocked` labels encoding
+the dependency order: #32/#33 need #31; #34 needs #33; #35 needs #32+#33.
+Phase 2 is tracked as #16, whose body plus `docs/sync-design.md` are the
+canonical spec for that phase — this plan defers to them on any conflict.
 
 ## Phase 1 — storage foundation + task CRUD
 
 Goal: a durable local SQLite graph that can hold tasks, traces, lessons,
 facts, events, and sync state, with harness-enforced verification.
 
-- **1.1 Schema + migrations.** Tables: `tasks`, `traces`, `lessons`, `facts`,
-  `events`, `sync_state`, `annotations`, `review_runs`; versioned migration
-  runner; `vas init` creates/updates the DB. *Acceptance:* `vas init` on a
-  fresh path creates all tables; re-running is idempotent; `just test` passes.
-- **1.2 Task model + CRUD.** Fields include `id`, `title`, `body`, `status`,
-  `priority`, `parent_id`, `check` (verification spec), lease columns,
-  `remote_id` mapping, timestamps. CLI: `vas task add|show|list|update`.
-  *Acceptance:* CRUD round-trip tests; a task cannot move to `done` without a
-  passing `check`.
-- **1.3 Append-only event log.** `events(seq, type, payload, source, link)`;
-  append-only (no update/delete path); monotonic `seq`. *Acceptance:* append +
-  ordered-read tests; a test proves no code path mutates/removes an event.
-- **1.4 Hash chain.** Each event stores `prev_hash`; a verify command walks the
-  chain. *Acceptance:* tampering with a row fails `vas verify`.
-- **1.5 Trace recording.** ReAct/Reflexion entries (`thought`, `action`,
-  `observation`, `reflection`) stored as events linked to a task.
-  *Acceptance:* recording + per-task trace query tests.
+- **1.1 Schema + migrations (#31).** Tables: `tasks`, `traces`, `lessons`,
+  `facts`, `events`, `locks` (leases, per sync-design), `sync_state`
+  (remote_id mapping + last_remote_etag), `annotations`, `review_runs`
+  (reserved for Phase 4+), `appendix` (raw unprojected info). Versioned
+  migration runner (sqlalchemy — the library choice settled in #16);
+  `vas init` creates/updates the DB. *Acceptance:* `vas init` on a fresh path
+  creates all tables; re-running is idempotent; a second migration version
+  applies cleanly; `just test` passes.
+- **1.2 Task model + CRUD (#32).** Fields include `id`, `title`, `body`,
+  `status`, `priority`, `parent_id`, `check`, `version` (OCC, per #16), lease
+  columns, `remote_id` mapping, timestamps. CLI: `vas task add|show|list|update`
+  plus the sync-design lifecycle commands `task-next` (skips leased/blocked
+  records), `task claim`, `task complete`, `task release`, `task conflicts`.
+  **`check` semantics (resolved in #30):** a check is a shell command plus an
+  expected exit code (default 0); the harness runs it, records the outcome as
+  an event, and a task cannot move to `done` without a recorded passing check
+  run. *Acceptance:* CRUD round-trip tests; a task cannot move to `done`
+  without a passing `check` (test proves both block and unblock).
+- **1.3 Append-only event log (#33).** `events` per #16: UUID, `seq`
+  (monotonic logical clock), `type`, `payload`, `source` (local|github|system),
+  `writer` (agent identity; Phase 2 fills fully), `link` to task; append-only
+  (no update/delete path). *Acceptance:* append + ordered-read tests; a test
+  proves no code path mutates/removes an event.
+- **1.4 Hash chain (#34).** Each event stores `prev_hash` (hash of the
+  previous event's canonical serialization; genesis value for the first);
+  `vas verify` walks the chain. *Acceptance:* `vas verify` passes on an intact
+  chain; tampering with any row (simulated via direct SQL in a test) fails it.
+- **1.5 Trace recording (#35).** ReAct/Reflexion entries (`thought`, `action`,
+  `observation`, `reflection`, plus `decision` for settled choices) stored as
+  events linked to a task; CLI `vas trace add`; `vas task show` includes the
+  trace. *Acceptance:* recording + per-task trace query tests.
 
-**Gate 1:** `vas init` + task CRUD + event log + hash chain + traces all pass
-`just test`/`just typecheck`; a demo script shows a task recorded with a
-failing→passing `check` and its trace.
+**Gate 1 (concrete artifact):** a `vas demo` command that runs a scripted
+scenario — add task → failing `check` → fix → passing `check` → print the
+task's trace — asserted end-to-end in `tests/test_demo.py`. Gate 1 passes
+when `vas init` + task CRUD + event log + hash chain + traces all pass
+`just test`/`just typecheck` and `tests/test_demo.py` is green.
 
 ## Phase 2 — agent identity + leases/sync (#16)
 
 Goal: multiple agents can coordinate on tasks without silent loss.
+**Canonical spec:** issue #16's body plus `docs/sync-design.md` (lease
+lifecycle, 10-minute default TTL, `task claim --force` stealing only expired
+leases with a recorded reason, etag-gated pushes, `needs_review` on rejected
+pushes, tombstone deletes). This plan is a summary; on conflict, #16 and
+sync-design win. Libraries: sqlalchemy (local), pygithub (remote).
 
 - **2.1 Agent identity.** Persistent per-agent identity (id + key) used in
   events and leases. *Acceptance:* identity created/verified; every event and
@@ -116,13 +148,19 @@ the other gets a surfaced conflict; a merged PR fans out to secondary events;
 
 ## Phase 3 — intelligence (lessons, facts, injection)
 
-- **3.1 Lessons + facts store** with confidence scores; active injection into
-  agent prompts with token caps and a divergence license.
-- **3.2 Lesson decay/reinforcement** (Ebbinghaus-style) alongside confidence.
-- **3.3 Replan policy** — when and how a plan is revised mid-task.
+- **3.1 Agent harness (prompt assembly).** The minimal runtime layer that
+  builds an agent's system prompt from the local graph (task brief, active
+  lessons/facts, trace context). Without this step there is nothing for
+  injection to target and Gate 3 cannot pass — this was the structural hole
+  review fix #30 closed.
+- **3.2 Lessons + facts store** with confidence scores; active injection via
+  the harness with token caps and a divergence license.
+- **3.3 Lesson decay/reinforcement** (Ebbinghaus-style) alongside confidence.
+- **3.4 Replan policy** — when and how a plan is revised mid-task.
 
 **Gate 3:** a lesson recorded in one session is injected (within caps) into a
-later session and demonstrably changes behavior; decay updates scores.
+later session via the harness and demonstrably changes the assembled prompt;
+decay updates scores.
 
 ## Phase 4 — policy (work templates, pathology detection)
 
@@ -162,6 +200,21 @@ verification, coordinate multiple agents via leases/OCC with an append-only
 tamper-evident log, and project truthfully to a remote tracker without silent
 loss. That is the minimum viable spine; Phases 3–6 build intelligence, policy,
 interface, and recursion on top.
+
+## Parallelization (for multi-agent weekend runs)
+
+Respect the variety limit (≤3 issues in progress, S2 overload). Within that:
+
+- **After #31 lands**, #32 (task CRUD) and #33 (event log) are independent and
+  can run in parallel.
+- **#34** (hash chain) follows #33; **#35** (traces) follows #32+#33.
+- **Phase 2 (#16)** depends on Phase 1 landing but its sub-steps (identity,
+  leases, OCC, projection, ingestion) are ordered within the issue.
+- **Phase 3's store work** (3.2/3.3) is independent of Phase 2's sync work
+  and may interleave, but 3.1 (harness) should land before injection is
+  tested.
+- Do not start a blocked issue (#32–#35 carry the `blocked` label) until its
+  blockers are merged.
 
 ## Risks / watch-items
 

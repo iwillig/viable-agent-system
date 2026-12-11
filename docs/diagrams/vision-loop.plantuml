@@ -1,0 +1,35 @@
+@startuml
+' The VAS execution loop: four stages, each a VSM function, closing
+' through learning. This is the control loop that makes the engineer's
+' agent organization viable; see docs/vision.md. Solid arrows are the
+' forward control flow; the cycle closes via the learning feedback.
+skinparam rectangle {
+  FontSize 13
+  BackgroundColor<<plan>> #E8F0FE
+  BackgroundColor<<exec>> #F2F2F2
+  BackgroundColor<<review>> #FBE4E4
+  BackgroundColor<<learn>> #E7F4E7
+}
+skinparam ArrowFontSize 10
+skinparam nodesep 55
+skinparam ranksep 65
+
+rectangle "**1. Plan & designate**\nS5 policy + S3 control\n\nReview the top-level plan;\ndecompose into tasks with\ndependencies and a check" as PLAN <<plan>>
+rectangle "**2. Execute**\nS1 work units\n\nSub-agents claim tasks via\nleases, run, checkpoint,\nand emit traces" as EXEC <<exec>>
+rectangle "**3. Review & audit**\nS3 + S3* + algedonic\n\nCheck execution against the\nplan and objective instruments\n(lint, complexity, coverage)" as REVIEW <<review>>
+rectangle "**4. Learn**\nS4 intelligence\n\nReflections + lessons with\nconfidence, injected back\nat claim time" as LEARN <<learn>>
+
+' 2x2 layout pins
+PLAN -[hidden]right- EXEC
+EXEC -[hidden]down- REVIEW
+REVIEW -[hidden]left- LEARN
+LEARN -[hidden]up- PLAN
+
+' forward control flow
+PLAN -right-> EXEC : task graph\n(leases, checks)
+EXEC -down-> REVIEW : traces +\nevidence
+REVIEW -left-> LEARN : failures +\nMAST labels
+
+' learning feedback: the closure that makes it adaptive
+LEARN -up-> PLAN : lessons\n(injected at claim)
+@enduml

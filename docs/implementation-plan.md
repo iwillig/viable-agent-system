@@ -37,6 +37,9 @@ is the *sequence and acceptance criteria*, not the reasoning.
   append-only event log, "no silent overwrite"; CRDTs rejected.
 - [Schema Design](schema.md) — the column-level local-graph schema and the
   six maintainer decisions (D1-D6) behind it.
+- **Phase 1.0 below** — published-CLI foundations: platform-correct config/data
+  directories (XDG/platformdirs), no hardcoded DB path, and the
+  release–migration binding, with cited sources.
 - [Academic Agent Research](academic-agent-research.md) — what scholarship
   validates/challenges; the seven evidence-backed changes folded into phases.
 - [LLM Planning Research](llm-planning-research.md),
@@ -71,13 +74,88 @@ Remaining to settle *while* executing (do not block Phase 1 on these):
 - Whether local sub-issues ever mirror as remote sub-tasks — configurability
   default, settle at Phase 2 gate.
 
-**Issue tracking:** Phase 1 steps are filed as issues #31–#35 (1.1 → #31,
-1.2 → #32, 1.3 → #33, 1.4 → #34, 1.5 → #35) with `blocked` labels encoding
-the dependency order: #32/#33 need #31; #34 needs #33; #35 needs #32+#33.
-Phase 2 is tracked as #16, whose body plus `docs/sync-design.md` are the
-canonical spec for that phase — this plan defers to them on any conflict.
+**Issue tracking:** Phase 1.0 is filed as issue **#39**; Phase 1 steps are
+filed as issues #31–#35 (1.1 → #31, 1.2 → #32, 1.3 → #33, 1.4 → #34,
+1.5 → #35) with `blocked` labels encoding the dependency order: **#31 needs
+#39**; #32/#33 need #31; #34 needs #33; #35 needs #32+#33. Phase 2 is tracked
+as #16, whose body plus `docs/sync-design.md` are the canonical spec for that
+phase — this plan defers to them on any conflict.
+
+## Phase 1.0 — published-CLI foundations (before schema)
+
+> Added 2026-12-11 on maintainer direction: VAS ships as an **installable
+> command-line tool**, not a dev-folder application. The SQLAlchemy/migration
+> system is set up **first**; schema work (#31 onward) is blocked on this
+> phase.
+
+**Goal:** a published `vas` CLI that finds its database through
+platform-correct paths, never hardcodes a location, and upgrades its schema
+automatically when a new release is installed.
+
+### Design decisions (research-backed)
+
+- **Platform directories via `platformdirs` — never hardcoded paths.**
+  Config: `user_config_dir("vas")` — Linux `~/.config/vas` per the XDG Base
+  Directory Specification (v0.8: `$XDG_CONFIG_HOME` / `$XDG_DATA_HOME`,
+  absolute paths, private dirs); macOS `~/Library/Application Support/vas`.
+  Database default: `user_data_dir("vas")/vas.db`. Sources:
+  <https://specifications.freedesktop.org/basedir-spec/basedir-spec-latest.html>,
+  <https://platformdirs.readthedocs.io/en/stable/api.html>.
+- **Resolution order:** `--db` flag > `VAS_DB` env var > config file
+  (`user_config_dir("vas")/config.toml`, read with stdlib `tomllib`) >
+  platform default. `vas config paths` prints the resolution for debugging.
+- **Engine bootstrap:** one SQLAlchemy engine factory; on connect set
+  `journal_mode=WAL`, `busy_timeout=5000`, `foreign_keys=ON` — concurrent
+  reader/writer correctness when CLI, TUI, and agent processes share the DB.
+- **Release–migration binding ("migrations ride with the release"):** the
+  alembic migration set ships inside the installed wheel; on first DB access
+  the CLI compares the database's alembic version against the bundled head and
+  runs `alembic.command.upgrade(cfg, "head")` programmatically when behind —
+  the lazy-migrate-on-first-access pattern atuin-desktop uses. A second
+  startup with no drift is a no-op (idempotent).
+- **Downgrade guard (fail closed):** if the database's schema version is
+  *newer* than the installed release's head (the user downgraded the package),
+  refuse to open with a clear "upgrade vas" error instead of risking
+  corruption. Every release that migrates also records its `app_version` in a
+  meta table — the release↔schema link used for diagnostics and for future
+  min/max supported-schema compatibility gates.
+- **Migration safety:** migrate under SQLite locking (`BEGIN IMMEDIATE` +
+  `busy_timeout`; concurrent starters serialize, then re-check the version);
+  back up the database file before destructive migrations; run `PRAGMA
+  integrity_check` and `foreign_key_check` after migrating; and test upgrade
+  paths (old-schema fixture → migrate), not only fresh installs. Sources:
+  <https://oneuptime.com/blog/post/2026-09-13-sqlite-schema-versioning-migrations/view>,
+  <https://github.com/atuinsh/atuin-desktop/blob/main/DATABASE_MIGRATIONS.md>.
+- **`vas init`** stays explicit but idempotent: create platform dirs, run
+  migrations to head, write a default config. Lazy auto-migration covers first
+  use even without init.
+
+### Steps
+
+- **1.0.1 Packaging:** add `alembic` and `platformdirs` to `pyproject.toml`
+  dependencies and the Pipfile; add a `vas` console-script alias (keeping
+  `viable-agent-system`); ensure the `migrations/` package ships in the wheel
+  (package data).
+- **1.0.2 Paths + config:** `vas/paths.py` implementing the resolution order
+  above; `vas config paths` command; a test proving no path is hardcoded
+  (resolution asserted against mocked Linux/macOS/Windows shapes).
+- **1.0.3 Engine + init:** `vas/db.py` engine factory with the PRAGMAs above;
+  `vas init` command.
+- **1.0.4 Migration runner:** alembic `env.py` wired programmatically; lazy
+  auto-upgrade on first DB access; fail-closed downgrade guard; `app_version`
+  meta recording; backup-before-destructive and post-migration integrity
+  checks.
+- **1.0.5 Tests:** fresh install migrates; second startup is a no-op;
+  upgrade-from-fixture path; downgrade refuses; two concurrent processes both
+  succeed (one migrates, one waits and re-checks).
+
+**Gate 1.0:** on a clean machine `vas init` and `vas config paths` work; all
+migration tests above pass; `just test` is green.
 
 ## Phase 1 — storage foundation + task CRUD
+
+> Phase 1 steps depend on Phase 1.0 (#39): the CLI must resolve paths and run
+> migrations before schema work lands.
 
 Goal: a durable local SQLite graph that can hold tasks, traces, lessons,
 facts, events, and sync state, with harness-enforced verification.
@@ -88,9 +166,9 @@ facts, events, and sync state, with harness-enforced verification.
   append-only events, alembic). Tables: `tasks`, `traces`, `lessons`,
   `facts`, `events`, `locks` (leases, per sync-design), `sync_state`
   (remote_id mapping + last_remote_etag), `annotations`, `review_runs`
-  (reserved for Phase 4+), `appendix` (raw unprojected info). Versioned
-  migration runner (sqlalchemy — the library choice settled in #16);
-  `vas init` creates/updates the DB. *Acceptance:* `vas init` on a fresh path
+  (reserved for Phase 4+), `appendix` (raw unprojected info). The migration
+  runner and `vas init` come from Phase 1.0; 1.1 adds the initial alembic
+  revision that creates the tables. *Acceptance:* `vas init` on a fresh path
   creates all tables; re-running is idempotent; a second migration version
   applies cleanly; `just test` passes.
 - **1.2 Task model + CRUD (#32).** Fields include `id`, `title`, `body`,
@@ -210,6 +288,8 @@ interface, and recursion on top.
 
 Respect the variety limit (≤3 issues in progress, S2 overload). Within that:
 
+- **#39 (Phase 1.0) lands first** — it is sequential foundations and blocks
+  #31.
 - **After #31 lands**, #32 (task CRUD) and #33 (event log) are independent and
   can run in parallel.
 - **#34** (hash chain) follows #33; **#35** (traces) follows #32+#33.

@@ -57,6 +57,11 @@ presentation name="introduction": prepare-docs
       "../presentations/$1.md" -o "presentations/$1.html"
     if [ -d plantuml-images ]; then cp -r plantuml-images presentations/; fi
 
+# Run the test suite with pytest. Extra args go to pytest,
+# e.g. `just test tests/test_cli.py -k version`.
+test *args:
+    pipenv run pytest {{args}}
+
 # Check any PlantUML source files under docs/.
 lint-plantuml:
     find docs -type f -name '*.plantuml' -exec plantuml --check-syntax {} +

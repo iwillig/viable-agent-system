@@ -7,8 +7,11 @@ name = "pypi"
 click = "*"
 pandoc-plantuml-filter = "*"
 pandoc-include = "*"
+viable-agent-system = {path = ".", editable = true}
 
 [dev-packages]
+pytest = "*"
+pytest-cov = "*"
 
 [requires]
 python_version = "3.15"

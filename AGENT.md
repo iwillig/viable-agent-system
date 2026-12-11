@@ -113,6 +113,14 @@ After adding or reordering documentation, update `sections` in
 `docs/metadata.yml`; the Justfile derives the build inputs from it.
 Verify changes with a real render (`just html`), not just `just lint`.
 
+## Tests
+
+`just test` runs pytest through the pipenv environment (the Pipfile
+installs this package editable, so tests import the real console code).
+CI (`.github/workflows/test.yml`) runs the same recipe on push and pull
+requests. Click-testing conventions are documented in
+[docs/click-testing-research.md](docs/click-testing-research.md).
+
 ## PlantUML salt (`@startsalt`) quirks
 
 The TUI wireframe in `docs/diagrams/tui-layout.plantuml` uses salt

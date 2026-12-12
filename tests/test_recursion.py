@@ -1,10 +1,4 @@
-"""Homomorphic recursion tests (issue #50).
-
-The acceptance scenario: a nested task graph where the engineer level
-(the root task) has agent-org units as children, and one of those units
-is itself a level with its own sub-units. Both levels must exhibit the
-same five VSM functions.
-"""
+"""Tests for nested VSM-inspired views and hierarchy checks."""
 
 import pytest
 from click.testing import CliRunner
@@ -55,7 +49,7 @@ def test_same_five_functions_at_both_levels(engine):
     engineer_view = recursion.vsm_view(engine, org["id"])
     agent_view = recursion.vsm_view(engine, unit_a["id"])
 
-    # Homomorphism: identical function key sets at both levels.
+    # Projection shape is consistent; this alone does not prove viability.
     assert set(engineer_view) & expected == expected
     assert set(agent_view) & expected == expected
     assert set(engineer_view) == set(agent_view)
@@ -104,23 +98,38 @@ def test_each_function_is_populated_at_both_levels(engine):
     assert unit_b["id"] not in agent_view["s1"]["unit_ids"]
 
 
-def test_verify_recursion_reports_homomorphism(engine):
-    _two_level_graph(engine)
+def test_verify_hierarchy_reports_valid_and_cycle(engine):
+    from sqlalchemy import text
 
-    report = recursion.verify_recursion(engine)
+    org, unit, *_ = _two_level_graph(engine)
+    assert recursion.verify_hierarchy(engine) == {"valid": True, "orphans": [], "cycles": []}
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE tasks SET parent_id = :child WHERE id = :root"),
+                     {"child": unit["id"], "root": org["id"]})
+    report = recursion.verify_hierarchy(engine)
+    assert report["valid"] is False
+    assert report["cycles"] == [sorted([org["id"], unit["id"]])]
+    # A corrupted cycle must not hang view traversal either.
+    assert recursion.vsm_view(engine, org["id"])["root"]["id"] == org["id"]
 
-    assert report["homomorphic"] is True
-    level_ids = {level["level"] for level in report["levels"]}
-    assert len(level_ids) >= 2
-    for level in report["levels"]:
-        assert level["missing"] == []
-        assert set(level["functions"]) == set(recursion.VSM_FUNCTIONS)
+
+def test_verify_empty_hierarchy(engine):
+    assert recursion.verify_hierarchy(engine) == {"valid": True, "orphans": [], "cycles": []}
 
 
-def test_verify_recursion_empty_graph_is_vacuously_homomorphic(engine):
-    report = recursion.verify_recursion(engine)
-    assert report["homomorphic"] is True
-    assert report["levels"] == []
+def test_verify_hierarchy_detects_missing_parent(engine):
+    from sqlalchemy import text
+
+    task = tasks.add_task(engine, "Orphan")
+    with engine.connect() as conn:
+        conn.execute(text("PRAGMA foreign_keys=OFF"))
+        conn.execute(text("UPDATE tasks SET parent_id = 'missing' WHERE id = :id"),
+                     {"id": task["id"]})
+        conn.commit()
+        conn.execute(text("PRAGMA foreign_keys=ON"))
+    assert recursion.verify_hierarchy(engine) == {
+        "valid": False, "orphans": [task["id"]], "cycles": []
+    }
 
 
 def test_cli_recursion_view_and_verify(runner, tmp_path):
@@ -136,7 +145,52 @@ def test_cli_recursion_view_and_verify(runner, tmp_path):
 
     verify = runner.invoke(main, ["recursion", "verify", *db_flag])
     assert verify.exit_code == 0, verify.output
-    assert "homomorphic" in verify.output
+    assert "task hierarchy valid (VSM viability not assessed)" in verify.output
 
     missing = runner.invoke(main, ["recursion", "view", "nope", *db_flag])
     assert missing.exit_code != 0
+
+
+def test_ready_respects_dependencies_and_leases_at_both_levels(engine):
+    from sqlalchemy import text
+    import time
+
+    org, unit, sibling, first, second = _two_level_graph(engine)
+    external = tasks.add_task(engine, "External blocker")
+    tasks.add_dependency(engine, unit["id"], external["id"])
+    tasks.add_dependency(engine, second["id"], first["id"])
+    incoming = tasks.add_task(engine, "Outside dependent")
+    tasks.add_dependency(engine, incoming["id"], first["id"])
+    scoped_deps = recursion.vsm_view(engine, unit["id"])["s2"]["dependencies"]
+    assert {d["task_id"] for d in scoped_deps} == {unit["id"], second["id"]}
+    assert incoming["id"] not in {d["task_id"] for d in scoped_deps}
+    assert any(d["depends_on_id"] == external["id"]
+               for d in recursion.vsm_view(engine, org["id"])["s2"]["dependencies"])
+    with engine.begin() as conn:
+        for task_id in (sibling["id"], first["id"]):
+            conn.execute(text("INSERT INTO locks(record_type, record_id, owner, expires_at, heartbeat_at) "
+                              "VALUES ('task', :id, 'agent', :expires, :now)"),
+                         {"id": task_id, "expires": time.time() + 600, "now": time.time()})
+    assert recursion.vsm_view(engine, org["id"])["s3"]["ready"] == []
+    assert recursion.vsm_view(engine, unit["id"])["s3"]["ready"] == []
+    tasks.complete_task(engine, external["id"])
+    tasks.complete_task(engine, first["id"])
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE locks SET expires_at = 0 WHERE record_id = :id"),
+                     {"id": sibling["id"]})
+    assert {t["id"] for t in recursion.vsm_view(engine, org["id"])["s3"]["ready"]} == {unit["id"], sibling["id"]}
+    assert [t["id"] for t in recursion.vsm_view(engine, unit["id"])["s3"]["ready"]] == [second["id"]]
+
+
+def test_cli_verify_fails_for_cycle(runner, tmp_path):
+    from sqlalchemy import text
+
+    path = tmp_path / "cycle.db"
+    assert runner.invoke(main, ["init", "--db", str(path)]).exit_code == 0
+    engine = db.make_engine(path)
+    task = tasks.add_task(engine, "Cycle")
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE tasks SET parent_id = id WHERE id = :id"), {"id": task["id"]})
+    result = runner.invoke(main, ["recursion", "verify", "--db", str(path)])
+    assert result.exit_code == 1
+    assert "parent cycle" in result.output

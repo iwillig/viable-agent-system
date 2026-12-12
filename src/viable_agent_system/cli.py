@@ -503,7 +503,7 @@ def pathology_scan(db_flag):
 
 @main.group()
 def recursion():
-    """Inspect homomorphic VSM recursion across the task graph."""
+    """Inspect VSM-inspired views across the task graph."""
 
 
 @recursion.command("view")
@@ -542,18 +542,18 @@ def recursion_view(task_id, db_flag):
 @recursion.command("verify")
 @click.option("--db", "db_flag", default=None)
 def recursion_verify(db_flag):
-    """Assert every level of the graph exposes the full VSM (homomorphism)."""
+    """Check task parent links for cycles and missing parents (not VSM viability)."""
     from . import recursion as recursion_mod
 
     engine = _task_engine(db_flag)
-    report = recursion_mod.verify_recursion(engine)
-    for level in report["levels"]:
-        marker = "ok" if not level["missing"] else "MISSING " + ",".join(level["missing"])
-        click.echo(f"{level['level']}  {level['title']!r}  units={level['unit_count']}  {marker}")
-    if not report["homomorphic"]:
-        click.echo("recursion violated: a level is missing VSM functions", err=True)
+    report = recursion_mod.verify_hierarchy(engine)
+    if not report["valid"]:
+        for task_id in report["orphans"]:
+            click.echo(f"missing parent: {task_id}", err=True)
+        for cycle in report["cycles"]:
+            click.echo(f"parent cycle: {', '.join(cycle)}", err=True)
         raise SystemExit(1)
-    click.echo("homomorphic: every level exhibits the full VSM")
+    click.echo("task hierarchy valid (VSM viability not assessed)")
 
 
 @main.group()

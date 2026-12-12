@@ -16,8 +16,8 @@ The five functions at a level rooted at task ``R``:
 - **S4 — intelligence:** traces and lessons scoped to the level's tasks.
 - **S5 — policy:** the templates and check gates that govern the level.
 
-``verify_recursion`` asserts homomorphism: every level in the graph
-exposes the same function set.
+``verify_hierarchy`` checks parent links for cycles and missing parents.
+Neither the view nor this structural check proves VSM viability.
 """
 
 from __future__ import annotations
@@ -63,6 +63,7 @@ def children(engine: Engine, task_id: str) -> list[dict[str, Any]]:
 def _descendant_ids(engine: Engine, task_id: str) -> list[str]:
     """All task ids in the level's subtree (children, grandchildren, ...)."""
     seen: list[str] = []
+    visited = {task_id}
     stack = [task_id]
     while stack:
         current = stack.pop()
@@ -71,8 +72,10 @@ def _descendant_ids(engine: Engine, task_id: str) -> list[str]:
                 text("SELECT id FROM tasks WHERE parent_id = :id"), {"id": current}
             ).all()
         for (child_id,) in rows:
-            seen.append(child_id)
-            stack.append(child_id)
+            if child_id not in visited:
+                visited.add(child_id)
+                seen.append(child_id)
+                stack.append(child_id)
     return seen
 
 
@@ -100,9 +103,11 @@ def levels(engine: Engine) -> list[str]:
 def vsm_view(engine: Engine, root_id: str) -> dict[str, Any]:
     """The five VSM functions at the level rooted at ``root_id``.
 
-    Returns a dict keyed by :data:`VSM_FUNCTIONS` plus ``root`` and
-    ``children`` metadata. Every level in the graph yields the same key
-    set — that is the homomorphism ``verify_recursion`` checks.
+    Returns VSM-inspired projections plus ``root`` and ``children``.
+    S1 and S3 contain direct children; S2 dependencies originating in the
+    subtree may point outside it. S2 leases, S3* and S4 cover the subtree;
+    S5 reflects the direct children's policy. This view does not establish
+    that the level is a viable system.
     """
     root = _task(engine, root_id)
     units = children(engine, root_id)
@@ -119,7 +124,7 @@ def vsm_view(engine: Engine, root_id: str) -> dict[str, Any]:
         deps = conn.execute(
             text(
                 f"SELECT task_id, depends_on_id FROM task_deps "
-                f"WHERE task_id IN {subtree_filter} OR depends_on_id IN {subtree_filter}"
+                f"WHERE task_id IN {subtree_filter}"
             ),
             params,
         ).mappings().all()
@@ -132,24 +137,29 @@ def vsm_view(engine: Engine, root_id: str) -> dict[str, Any]:
             {**params, "now": time.time()},
         ).mappings().all()
 
-    # S3 — control: ready queue within the level (todo tasks, deps resolved).
-    done_ids = {u["id"] for u in units if u["status"] == "done"}
-    dep_pairs = {(row["task_id"], row["depends_on_id"]) for row in deps}
-    ready = [
-        u
-        for u in units
-        if u["status"] == "todo"
-        and not any(
-            dep in dep_pairs and dep not in done_ids for dep in unit_ids if dep != u["id"]
-        )
-    ]
+    # Match task_next's owner-independent eligibility without claiming a lease.
+    # Dependencies may be anywhere in the graph, not just among siblings.
+    with engine.connect() as conn:
+        ready_rows = conn.execute(
+            text(
+                "SELECT t.* FROM tasks t WHERE t.parent_id = :root AND t.status = 'todo' "
+                "AND NOT EXISTS (SELECT 1 FROM task_deps d "
+                "JOIN tasks blocker ON blocker.id = d.depends_on_id "
+                "WHERE d.task_id = t.id AND blocker.status != 'done') "
+                "AND NOT EXISTS (SELECT 1 FROM locks l WHERE l.record_type = 'task' "
+                "AND l.record_id = t.id AND l.expires_at > :now) "
+                "ORDER BY t.priority, t.created_at, t.id"
+            ),
+            {"root": root_id, "now": time.time()},
+        ).mappings().all()
+    ready = [dict(row) for row in ready_rows]
 
     # S3* — audit: recorded checks and acceptance-audit events for the level.
     with engine.connect() as conn:
         checks = conn.execute(
             text(
                 "SELECT id, check_cmd, check_exit, check_result, check_run_at FROM tasks "
-                f"WHERE id IN {subtree_filter}"
+                f"WHERE id IN {subtree_filter} AND check_run_at IS NOT NULL"
             ),
             params,
         ).mappings().all()
@@ -207,29 +217,24 @@ def vsm_view(engine: Engine, root_id: str) -> dict[str, Any]:
     }
 
 
-def verify_recursion(engine: Engine) -> dict[str, Any]:
-    """Assert homomorphism: every level exposes the same VSM function set.
-
-    Returns a report whose ``homomorphic`` flag is False when a level is
-    missing a function (the recursion theorem violated). The CLI turns a
-    non-homomorphic report into a failing exit code.
-    """
-    level_ids = levels(engine)
-    report: dict[str, Any] = {"levels": [], "homomorphic": True}
-    expected = set(VSM_FUNCTIONS)
-    for level_id in level_ids:
-        view = vsm_view(engine, level_id)
-        present = set(view) & expected
-        missing = sorted(expected - present)
-        report["levels"].append(
-            {
-                "level": level_id,
-                "title": view["root"]["title"],
-                "functions": sorted(present),
-                "missing": missing,
-                "unit_count": len(view["s1"]["unit_ids"]),
-            }
-        )
-        if missing:
-            report["homomorphic"] = False
-    return report
+def verify_hierarchy(engine: Engine) -> dict[str, Any]:
+    """Report missing parents and cycles in the task hierarchy, not VSM viability."""
+    with engine.connect() as conn:
+        rows = conn.execute(text("SELECT id, parent_id FROM tasks ORDER BY id")).all()
+    parents = {row[0]: row[1] for row in rows}
+    orphans = sorted(task_id for task_id, parent in parents.items()
+                     if parent is not None and parent not in parents)
+    cycles: set[tuple[str, ...]] = set()
+    for task_id in parents:
+        path: list[str] = []
+        positions: dict[str, int] = {}
+        current = task_id
+        while current is not None and current in parents:
+            if current in positions:
+                cycles.add(tuple(sorted(path[positions[current]:])))
+                break
+            positions[current] = len(path)
+            path.append(current)
+            current = parents[current]
+    return {"valid": not orphans and not cycles, "orphans": orphans,
+            "cycles": [list(cycle) for cycle in sorted(cycles)]}

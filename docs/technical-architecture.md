@@ -20,14 +20,16 @@ define how you want this system to store these.
 
 ## Recursion
 
-The VSM recursion is a derived view, not new state (Phase 6.1, issue
-#50): any task with children is itself a viable system whose S1 is its
-child tasks, and the whole level is S1 of its parent. `recursion.py`
-exposes the same five functions at every level — S1 units, S2
-dependencies and leases, S3 ready queue, S3\* recorded checks and audit
-events, S4 traces and lessons, S5 templates and check gates — and
-`verify_recursion` asserts homomorphism (identical function set at
-every level). `vas recursion view|verify` exposes it on the CLI.
+`recursion.py` provides VSM-inspired projections of the task hierarchy:
+S1 direct children; S2 dependencies originating in the subtree and its
+active leases; S3 direct children ready to work, excluding unresolved
+dependencies anywhere in the graph and active leases; S3\* recorded checks
+and audit events in the subtree; S4 subtree traces and lessons; and S5
+check gates and templates of direct children. `vas recursion view` shows
+summary counts. `vas recursion verify` checks for missing parent links and
+cycles. Neither the projections nor that structural check establish that
+a level is viable or prove VSM homomorphism. Readiness is a snapshot, not
+an atomic claim; use the task coordination API to claim work.
 
 ## UI
 

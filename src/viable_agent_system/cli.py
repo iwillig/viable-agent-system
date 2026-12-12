@@ -358,17 +358,40 @@ def task_claim(task_id, owner, lease_seconds, steal_reason, db_flag):
     click.echo(f"claimed {row['id']} (status {row['status']})")
 
 
+@task.command("audit")
+@click.argument("task_id")
+@click.option("--db", "db_flag", default=None)
+def task_audit(task_id, db_flag):
+    """Run the S3* acceptance-criteria audit without closing the task."""
+    from . import audit
+
+    engine = _task_engine(db_flag)
+    try:
+        result = audit.audit_task(engine, task_id, writer=_default_writer())
+    except KeyError as exc:
+        raise click.UsageError(str(exc)) from exc
+    if result.skipped:
+        click.echo("audit skipped: no executable acceptance criteria")
+        return
+    for criterion in result.criteria:
+        status = "pass" if criterion.passed else "fail"
+        click.echo(f"{status}: {criterion.text}")
+    if not result.passed:
+        raise SystemExit(1)
+    click.echo("acceptance-criteria audit passed")
+
+
 @task.command("complete")
 @click.argument("task_id")
 @click.option("--db", "db_flag", default=None)
 def task_complete(task_id, db_flag):
-    """Complete a task — gated on a recorded passing harness check."""
-    from . import tasks
+    """Complete a task — gated on acceptance audit and a passing check."""
+    from . import audit, tasks
 
     engine = _task_engine(db_flag)
     try:
         row = tasks.complete_task(engine, task_id, writer=_default_writer())
-    except (KeyError, tasks.CheckFailedError) as exc:
+    except (KeyError, tasks.CheckFailedError, audit.AuditFailedError) as exc:
         click.echo(f"blocked: {exc}", err=True)
         raise SystemExit(1) from exc
     click.echo(f"completed {row['id']} (status {row['status']})")

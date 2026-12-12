@@ -430,7 +430,13 @@ def run_check(engine: Engine, task_id: str, *, writer: str = "cli", timeout: flo
     return {"passed": passed, "exit": exit_code, "expected": expected, "cmd": check_cmd}
 
 
-def complete_task(engine: Engine, task_id: str, *, writer: str = "cli") -> dict[str, Any]:
+def complete_task(
+    engine: Engine,
+    task_id: str,
+    *,
+    writer: str = "cli",
+    run_audit: bool = True,
+) -> dict[str, Any]:
     """Move a task to ``done`` — gated on a recorded passing check.
 
     Runs the harness check first (if defined); a failing check raises
@@ -442,6 +448,17 @@ def complete_task(engine: Engine, task_id: str, *, writer: str = "cli") -> dict[
         raise KeyError(f"task {task_id!r} not found")
     if task["status"] == "done":
         return task
+
+    if run_audit:
+        # Local import avoids a module cycle: audit imports tasks for the
+        # ordinary completion operation after the S3* gate passes.
+        from . import audit
+
+        audit_result = audit.audit_task(engine, task_id, writer=writer)
+        if not audit_result.passed:
+            raise audit.AuditFailedError(
+                f"acceptance-criteria audit failed for task {task_id!r}"
+            )
 
     if task["check_cmd"] is not None:
         result = run_check(engine, task_id, writer=writer)

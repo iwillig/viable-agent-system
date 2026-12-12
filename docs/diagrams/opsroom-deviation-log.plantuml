@@ -1,0 +1,16 @@
+@startsalt
+skinparam backgroundColor #FEFEFE
+{+ Deviation log — algedonic channel
+{-
+ [<b>Open</b>|Escalated|Acknowledged|Resolved|All]
+-}
+{| Deviation | System | Raised | Interval | Escalation | State | Source
+ | S2 overload: 4 in progress | S2 | 14:05 | 27m | L2 sector | open | pathology scan
+ | check failed #482 | S1 | 14:20 | 12m | L1 unit | open | harness
+ | no reflection on #479 | S4 | 13:40 | 52m | L2 sector | ack | pathology scan
+ | lesson confidence &lt; 0.5 | S4 | 12:10 | 2h20 | L3 policy | resolved | audit
+}
+{. Escalation ladder: unit fails to remedy within interval -> next level notified (Beer, algedonic feedback). }
+{^ [a] Acknowledge | [s] Suppress | [x] Resolve | [r] Refresh | [q] Back }
+}
+@endsalt

@@ -1,4 +1,4 @@
-"""Textual dashboard tests (issue #48)."""
+"""Textual operations-room tests (issue #109)."""
 
 import asyncio
 
@@ -6,9 +6,9 @@ from click.testing import CliRunner
 from textual.containers import VerticalScroll
 from textual.widgets import DataTable, Static
 
-from viable_agent_system import db, tasks, templates, traces
+from viable_agent_system import db, tasks, traces
 from viable_agent_system.cli import main
-from viable_agent_system.tui import DashboardApp, TaskDetailModal
+from viable_agent_system.tui import DashboardApp, DeviationLogScreen, TaskDetailModal
 
 
 def _run(coro):
@@ -22,64 +22,124 @@ def _engine(runner, tmp_path):
     return db.make_engine(path)
 
 
-def test_dashboard_renders_graph_and_regions(tmp_path):
+def _overloaded(runner, tmp_path, count=4):
+    """A level with `count` in-progress units: trips the S2 overload scan."""
+    engine = _engine(runner, tmp_path)
+    level = tasks.add_task(engine, "Level")
+    for index in range(count):
+        child = tasks.add_task(engine, f"Unit {index}", parent_id=level["id"])
+        tasks.update_task(engine, child["id"], status="in_progress")
+    return engine, level
+
+
+def test_opsroom_renders_regions(tmp_path):
     runner = CliRunner(catch_exceptions=False)
     engine = _engine(runner, tmp_path)
-    task = tasks.add_task(engine, "Render the dashboard", body="TUI acceptance")
-    traces.add_trace(engine, task["id"], "thought", "dashboard context")
-    plan = templates.create_template(engine, "review loop")
-    templates.add_step(engine, plan["id"], "Review")
+    task = tasks.add_task(engine, "Render the opsroom", body="TUI acceptance")
+    traces.add_trace(engine, task["id"], "thought", "opsroom context")
+
+    async def exercise():
+        app = DashboardApp(engine)
+        # Wide enough for all three panels (narrow terminals drop the feed).
+        async with app.run_test(size=(120, 30)) as pilot:
+            await pilot.pause()
+            assert app.query_one("#status-bar")
+            assert app.query_one("#algedonic")
+            gauges = app.query_one("#vsm-body", Static)
+            assert "S1 units" in str(gauges.content)
+            assert "S5 policy" in str(gauges.content)
+            assert "DATA FEED" in str(app.query_one("#feed-body", Static).content)
+            assert "WORK BOARD" in str(app.query_one("#board-title", Static).content)
+            # A clean graph: the algedonic channel is nominal, not orange.
+            strip = app.query_one("#algedonic", Static)
+            assert "nominal" in str(strip.content)
+            assert "nominal" in strip.classes
+
+    _run(exercise())
+
+
+def test_algedonic_strip_reports_overload(tmp_path):
+    """Pain signals bypass the hierarchy: findings surface without navigation."""
+    runner = CliRunner(catch_exceptions=False)
+    engine, level = _overloaded(runner, tmp_path)
 
     async def exercise():
         app = DashboardApp(engine)
         async with app.run_test() as pilot:
             await pilot.pause()
-            summary = app.query_one("#summary", Static)
-            table = app.query_one("#task-table", DataTable)
-            template_list = app.query_one("#template-list", Static)
-            assert "Tasks: 1" in str(summary.content)
+            strip = app.query_one("#algedonic", Static)
+            assert "4 tasks are in progress" in str(strip.content)
+            assert "nominal" not in strip.classes
+
+    _run(exercise())
+
+
+def test_deviation_log_screen_lists_findings(tmp_path):
+    runner = CliRunner(catch_exceptions=False)
+    engine, _level = _overloaded(runner, tmp_path)
+
+    async def exercise():
+        app = DashboardApp(engine)
+        async with app.run_test() as pilot:
+            await pilot.press("d")
+            await pilot.pause()
+            screen = app.screen
+            assert isinstance(screen, DeviationLogScreen)
+            body = str(screen.query_one("#dev-text", Static).content)
+            assert "HIGH s2_overload: 4 tasks are in progress" in body
+            assert "tasks: " in body
+            await pilot.press("escape")
+            await pilot.pause()
+            assert not isinstance(app.screen, DeviationLogScreen)
+
+    _run(exercise())
+
+
+def test_deviation_log_screen_is_nominal_when_clean(tmp_path):
+    runner = CliRunner(catch_exceptions=False)
+    engine = _engine(runner, tmp_path)
+
+    async def exercise():
+        app = DashboardApp(engine)
+        async with app.run_test() as pilot:
+            await pilot.press("d")
+            await pilot.pause()
+            body = str(app.screen.query_one("#dev-text", Static).content)
+            assert "all channels nominal" in body
+
+    _run(exercise())
+
+
+def test_level_and_filter_cycle(tmp_path):
+    runner = CliRunner(catch_exceptions=False)
+    engine = _engine(runner, tmp_path)
+    parent = tasks.add_task(engine, "Parent level")
+    tasks.add_task(engine, "Child unit", parent_id=parent["id"])
+    tasks.add_task(engine, "Standalone root")
+
+    async def exercise():
+        app = DashboardApp(engine)
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            status = app.query_one("#status-bar", Static)
+            table = app.query_one("#work-table", DataTable)
+            assert "level 1/2" in str(status.content)
+            assert len(table.rows) == 1  # the parent's child
+            await pilot.press("l")
+            await pilot.pause()
+            assert "level 2/2" in str(status.content)
+            assert len(table.rows) == 0  # the standalone root has no children
+            await pilot.press("l")
+            await pilot.pause()
+            assert "level 1/2" in str(status.content)
+            await pilot.press("f")
+            await pilot.pause()
+            assert "filter todo" in str(status.content)
             assert len(table.rows) == 1
-            assert "review loop" in str(template_list.content)
-            assert app.query_one("#sidebar")
-            # The inline detail pane is gone; details open in a modal (#107).
-            assert not app.query("#detail")
-
-    _run(exercise())
-
-
-def test_dashboard_refreshes(tmp_path):
-    runner = CliRunner(catch_exceptions=False)
-    engine = _engine(runner, tmp_path)
-    first = tasks.add_task(engine, "First")
-    second = tasks.add_task(engine, "Second")
-
-    async def exercise():
-        app = DashboardApp(engine)
-        async with app.run_test() as pilot:
+            await pilot.press("f")
             await pilot.pause()
-            table = app.query_one("#task-table", DataTable)
-            assert len(table.rows) == 2
-            await pilot.press("r")
-            await pilot.pause()
-            summary = app.query_one("#summary", Static)
-            assert "Tasks: 2" in str(summary.content)
-            assert first["id"] != second["id"]
-
-    _run(exercise())
-
-
-def test_sidebar_has_no_unimplemented_nav_labels(tmp_path):
-    """Regression for #103: no clickable-looking labels without actions."""
-    runner = CliRunner(catch_exceptions=False)
-    engine = _engine(runner, tmp_path)
-
-    async def exercise():
-        app = DashboardApp(engine)
-        async with app.run_test() as pilot:
-            await pilot.pause()
-            for nav in ("nav-repos", "nav-issues", "nav-plans", "nav-agents", "nav-settings"):
-                assert not app.query(f"#{nav}"), f"{nav} must not exist"
-            assert app.query_one("#nav-dashboard")
+            assert "filter in_progress" in str(status.content)
+            assert len(table.rows) == 0
 
     _run(exercise())
 
@@ -97,28 +157,31 @@ def test_table_columns_fit_at_80_columns(tmp_path):
         app = DashboardApp(engine)
         async with app.run_test(size=(80, 24)) as pilot:
             await pilot.pause()
-            table = app.query_one("#task-table", DataTable)
-            assert len(table.columns) == 4
+            table = app.query_one("#work-table", DataTable)
+            assert len(table.columns) == 3
             rendered = sum(2 * table.cell_padding + (col.width or 0) for col in table.columns.values())
             assert rendered <= table.region.width - 2
             assert not table.show_horizontal_scrollbar
+            # Narrow degradation: the feed yields so the board keeps columns.
+            assert app.query_one("#feedcol").styles.display == "none"
 
     _run(exercise())
 
 
 def test_selection_opens_detail_modal_and_escape_closes(tmp_path):
-    """#107: details live in a modal popup; the inline pane is gone."""
+    """#107: details live in a modal popup; the opsroom stays ambient."""
     runner = CliRunner(catch_exceptions=False)
     engine = _engine(runner, tmp_path)
     # Tall enough to overflow the modal at 80x24 so scrolling is exercised.
-    task = tasks.add_task(engine, "Tall detail", body="x" * 3000)
+    # The work board lists a level's children, so the task needs a parent.
+    level = tasks.add_task(engine, "Level")
+    task = tasks.add_task(engine, "Tall detail", parent_id=level["id"], body="x" * 3000)
     traces.add_trace(engine, task["id"], "thought", "ctx")
 
     async def exercise():
         app = DashboardApp(engine)
         async with app.run_test(size=(80, 24)) as pilot:
             await pilot.pause()
-            assert not app.query("#detail")
             await pilot.press("enter")
             await pilot.pause()
             modal = app.screen

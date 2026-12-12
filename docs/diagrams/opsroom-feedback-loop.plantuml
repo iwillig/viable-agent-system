@@ -1,0 +1,28 @@
+@startuml
+' The feedback loop the operations-room layout must show: Cybersyn's
+' modules on the left, the VAS pieces that play their role on the right.
+skinparam componentStyle rectangle
+skinparam shadowing false
+left to right direction
+
+[Telex network (Cybernet)\n= github sync + events log] as telex
+[Cyberstride (Bayesian deviation)\n= pathology scan] as stride
+[Data feed wall\n= TUI instruments + live feed] as feed
+[Algedonic displays\n= alert strip + deviation log] as alged
+[Opsroom decision space\n= engineer via TUI\n(propose, never decide)] as decision
+[Directive telex\n= agent assign + sync push] as directive
+
+component "S4 intelligence\ntraces + lessons" as s4
+component "S5 policy\ntemplates (engineer's)" as s5
+
+telex --> stride
+stride --> feed : deviations flagged
+feed --> alged : out-of-range
+alged --> decision : pain signal
+decision --> directive : advice/directive
+directive --> telex : feedback
+
+s4 ..> decision : lessons
+s5 ..> decision : policy gate
+s4 ..> stride : lesson confidence
+@enduml

@@ -482,6 +482,61 @@ def pathology_scan(db_flag):
 
 
 @main.group()
+def recursion():
+    """Inspect homomorphic VSM recursion across the task graph."""
+
+
+@recursion.command("view")
+@click.argument("task_id")
+@click.option("--db", "db_flag", default=None)
+def recursion_view(task_id, db_flag):
+    """Show the five VSM functions at the level rooted at TASK_ID."""
+    from . import recursion as recursion_mod
+
+    engine = _task_engine(db_flag)
+    try:
+        view = recursion_mod.vsm_view(engine, task_id)
+    except recursion_mod.LevelNotFoundError as exc:
+        raise click.UsageError(str(exc)) from exc
+    click.echo(f"level: {view['root']['title']} ({task_id})")
+    click.echo(f"S1 units:        {len(view['s1']['unit_ids'])}")
+    click.echo(
+        f"S2 coordination: {len(view['s2']['dependencies'])} deps, "
+        f"{len(view['s2']['leases'])} active leases"
+    )
+    click.echo(f"S3 ready:        {len(view['s3']['ready'])}")
+    click.echo(
+        f"S3* audit:       {len(view['s3_audit']['checks'])} checks, "
+        f"{len(view['s3_audit']['audit_events'])} audit events"
+    )
+    click.echo(
+        f"S4 intelligence: {len(view['s4']['traces'])} traces, "
+        f"{len(view['s4']['lessons'])} lessons"
+    )
+    click.echo(
+        f"S5 policy:       {len(view['s5']['templates'])} templates, "
+        f"{len(view['s5']['check_gates'])} check gates"
+    )
+
+
+@recursion.command("verify")
+@click.option("--db", "db_flag", default=None)
+def recursion_verify(db_flag):
+    """Assert every level of the graph exposes the full VSM (homomorphism)."""
+    from . import recursion as recursion_mod
+
+    engine = _task_engine(db_flag)
+    report = recursion_mod.verify_recursion(engine)
+    for level in report["levels"]:
+        marker = "ok" if not level["missing"] else "MISSING " + ",".join(level["missing"])
+        click.echo(f"{level['level']}  {level['title']!r}  units={level['unit_count']}  {marker}")
+    if not report["homomorphic"]:
+        click.echo("recursion violated: a level is missing VSM functions", err=True)
+        raise SystemExit(1)
+    click.echo("homomorphic: every level exhibits the full VSM")
+
+
+@main.group()
 def monitor():
     """Watch repositories and feed their changes into the event log."""
 

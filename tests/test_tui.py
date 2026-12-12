@@ -66,6 +66,69 @@ def test_dashboard_refreshes(tmp_path):
     _run(exercise())
 
 
+def test_sidebar_has_no_unimplemented_nav_labels(tmp_path):
+    """Regression for #103: no clickable-looking labels without actions."""
+    runner = CliRunner(catch_exceptions=False)
+    engine = _engine(runner, tmp_path)
+
+    async def exercise():
+        app = DashboardApp(engine)
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            for nav in ("nav-repos", "nav-issues", "nav-plans", "nav-agents", "nav-settings"):
+                assert not app.query(f"#{nav}"), f"{nav} must not exist"
+            assert app.query_one("#nav-dashboard")
+
+    _run(exercise())
+
+
+def test_table_columns_fit_at_80_columns(tmp_path):
+    """Regression for #103: all columns visible at the default terminal size."""
+    runner = CliRunner(catch_exceptions=False)
+    engine = _engine(runner, tmp_path)
+    tasks.add_task(
+        engine,
+        "A very long task title that would eat the row if the column fit to content",
+    )
+
+    async def exercise():
+        app = DashboardApp(engine)
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            table = app.query_one("#task-table", DataTable)
+            assert len(table.columns) == 4
+            rendered = sum(2 * table.cell_padding + (col.width or 0) for col in table.columns.values())
+            assert rendered <= table.region.width - 2
+            assert not table.show_horizontal_scrollbar
+
+    _run(exercise())
+
+
+def test_detail_shows_version_traces_and_scrolls_when_tall(tmp_path):
+    """Regression for #103: detail pane caps and scrolls instead of clipping."""
+    runner = CliRunner(catch_exceptions=False)
+    engine = _engine(runner, tmp_path)
+    task = tasks.add_task(engine, "Tall detail", body="x" * 300)
+    traces.add_trace(engine, task["id"], "thought", "ctx")
+
+    async def exercise():
+        app = DashboardApp(engine)
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            await pilot.press("enter")
+            await pilot.pause()
+            detail = app.query_one("#detail")
+            content = str(app.query_one("#detail-text", Static).content)
+            assert "Version:" in content
+            assert "Traces: 1" in content
+            assert detail.region.height <= 12
+            detail.scroll_end(animate=False)
+            await pilot.pause()
+            assert detail.scroll_offset.y > 0
+
+    _run(exercise())
+
+
 def test_tui_help_is_exposed():
     result = CliRunner(catch_exceptions=False).invoke(main, ["tui", "--help"])
     assert result.exit_code == 0

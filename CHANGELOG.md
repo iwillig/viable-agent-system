@@ -50,6 +50,10 @@ the audit trail of *what* changed.
 
 ### Fixed
 
+- TUI dashboard polish (issue #103): the detail pane caps and scrolls instead
+  of clipping its last line (and now shows the OCC version); table columns
+  are sized to fit 80-column terminals (titles truncate in the row, full
+  text in the detail pane); inert sidebar nav labels removed.
 - `vas tui` over a non-TTY (pipe, cron, CI) now refuses fast with a usage
   error (exit 2) instead of hanging forever on Textual's stdin driver; the
   CLI fuzz property can no longer trip this in CI (issue #98).

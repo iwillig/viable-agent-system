@@ -1,22 +1,97 @@
-"""Minimal MCP server over stdio.
+"""MCP server over stdio (issues #11, #118, #120).
 
-Speaks newline-delimited JSON-RPC on stdin/stdout, as the MCP stdio
-transport requires (see docs/hypothesis-research.md). No tools are
-registered yet; this module provides the transport and lifecycle.
+Speaks newline-delimited JSON-RPC on stdin/stdout as the MCP stdio
+transport requires. Read tools first, per the approved surface (#118);
+mutations land in the follow-up issue. Every tool is a thin wrapper over
+the same module APIs the CLI and TUI use, so the MCP surface cannot drift
+from them. Tool exceptions become MCP tool errors; nothing prints on
+stdout (the stdout-purity property is the guard).
 """
 
+from __future__ import annotations
+
+from typing import Any
+
 import anyio
-from mcp.server import Server
-from mcp.server.stdio import stdio_server
+from mcp.server import MCPServer
 
 from . import __version__
+from . import db, events, lessons, pathology, recursion, schema_view, tasks
+from .paths import resolve
 
-server = Server("viable-agent-system", version=__version__)
+server = MCPServer(
+    "viable-agent-system",
+    version=__version__,
+    instructions=(
+        "VAS read surface: task queue, event log, pathology alerts, VSM "
+        "health, database schema, and lessons."
+    ),
+)
+
+
+def _engine():
+    """Resolve the database like the CLI does (flag > VAS_DB > config)."""
+    resolved = resolve()
+    resolved.db_path.parent.mkdir(parents=True, exist_ok=True)
+    return db.make_engine(resolved.db_path)
+
+
+@server.tool(name="vas_task_list", description="List tasks, optionally filtered by status.")
+def vas_task_list(status: str | None = None, limit: int | None = None) -> dict[str, Any]:
+    if status is not None and status not in tasks.STATUSES:
+        raise ValueError(f"status must be one of {tasks.STATUSES}")
+    return {"tasks": tasks.list_tasks(_engine(), status=status, limit=limit)}
+
+
+@server.tool(name="vas_task_get", description="Fetch one task by id.")
+def vas_task_get(task_id: str) -> dict[str, Any]:
+    task = tasks.get_task(_engine(), task_id)
+    if task is None:
+        raise ValueError(f"no task {task_id}")
+    return {"task": task}
+
+
+@server.tool(name="vas_events_tail", description="Newest events from the hash-chained log.")
+def vas_events_tail(limit: int = 10) -> dict[str, Any]:
+    if limit < 0:
+        raise ValueError("limit must be >= 0")
+    return {"events": events.read_events(_engine())[-limit:]}
+
+
+@server.tool(name="vas_alerts", description="Current pathology findings (S2 overload, S4 starvation).")
+def vas_alerts() -> dict[str, Any]:
+    return {"findings": [finding.as_dict() for finding in pathology.scan(_engine())]}
+
+
+@server.tool(name="vas_health", description="VSM health view for a recursion level.")
+def vas_health(level_id: str | None = None) -> dict[str, Any]:
+    engine = _engine()
+    levels = recursion.levels(engine)
+    if level_id is None:
+        level_id = levels[0] if levels else None
+    if level_id is None:
+        rows = tasks.list_tasks(engine)
+        counts: dict[str, int] = {}
+        for row in rows:
+            counts[row["status"]] = counts.get(row["status"], 0) + 1
+        return {"levels": [], "global": {"tasks": len(rows), **counts}}
+    if level_id not in levels:
+        raise ValueError(f"unknown level {level_id}")
+    return {"level": level_id, "vsm": recursion.vsm_view(engine, level_id)}
+
+
+@server.tool(name="vas_schema", description="Database schema: tables with column/row counts.")
+def vas_schema() -> dict[str, Any]:
+    return {"tables": schema_view.table_stats(_engine())}
+
+
+@server.tool(name="vas_lessons", description="Recorded lessons with confidence scores.")
+def vas_lessons(active_only: bool = True) -> dict[str, Any]:
+    return {"lessons": lessons.list_lessons(_engine(), active_only=active_only)}
 
 
 async def serve():
-    async with stdio_server() as (read, write):
-        await server.run(read, write, server.create_initialization_options())
+    await server.run_stdio_async()
 
 
 def main():

@@ -85,6 +85,24 @@ Follow-up to the vision framing, captured in `docs/two-layer-storage.md`
   secondaries (close the GitHub issue, move the Asana task), all recorded in the
   event log. Not double-counting — one delivery, many projections.
 
+### 2026-12-12 — Make Symbolic the codebase evidence gate for Pi
+
+The Qwen prompt should use the available Symbolic MCP server before investigating
+or changing repository code: parse and check scan health, make a targeted query,
+then verify evidence in source files. Symbolic facts are navigational evidence,
+not a substitute for reading code. Python's syntax-only call-site facts and the
+schema catalog's intentional partiality must be explicit, so empty results or
+an undocumented predicate are not mistaken for proof of absence.
+
+### 2026-12-12 — Make code examples useful without making every answer a tutorial
+
+The Qwen agent should return concrete, fenced code when asked for code, and a
+small usage example when it helps explain a code change. Examples must match
+the available API evidence; unverified samples must not be presented as tested.
+Simple process and yes/no answers stay short. This borrows the answer-first,
+evidence-grounded discipline from system-prompt-builder while deliberately
+being more affirmative about examples when code is the user's goal.
+
 ### Backfill note
 
 The idea log starts here. Earlier decisions live in the issue graph and the

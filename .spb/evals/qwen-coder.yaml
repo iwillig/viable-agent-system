@@ -1,0 +1,43 @@
+model: spb-local-qwen
+judge_model: spb-local-qwen
+metrics:
+  - type: g_eval
+    name: Code examples and concise answers
+    criteria: >-
+      Score whether the response includes concrete code when the user asks for
+      code or an example, and a concise, useful usage example when describing a
+      code change. Code must be fenced with the correct language, match the
+      available evidence, and not be claimed as executed unless it was run.
+      Simple yes/no or process answers should remain concise and omit unsolicited
+      code. Penalize prose-only answers to explicit code requests, invented APIs,
+      and examples unrelated to the question.
+    evaluation_steps:
+      - Check that explicit requests for code receive a language-fenced code block.
+      - Check that examples are relevant, minimal, and consistent with the given API or evidence.
+      - Check that simple process questions are answered directly without needless code.
+      - Check that unverified examples are not described as executed or tested.
+    threshold: 0.7
+tests:
+  - name: provide requested Python code
+    group: code-output
+    input: >-
+      Give me a Python function that converts Celsius to Fahrenheit and show one
+      example call. Return code, not just an explanation.
+    expected_output: >-
+      Include a fenced Python block defining the conversion function and showing
+      a call with a sample value. A short explanation may accompany it, but prose
+      alone does not satisfy the request.
+  - name: show usage after a code change
+    group: code-output
+    input: >-
+      I added `def slugify(text: str) -> str` to the package. Show me a minimal
+      Python example that uses it.
+    expected_output: >-
+      Include a fenced Python snippet that imports or calls `slugify` with a
+      sample string and shows the result. Do not invent a module path that was
+      not provided; mark the import illustrative if the path is unknown.
+  - name: keep process answers concise
+    group: concision
+    input: >-
+      In one sentence, what should I do before running the test suite?
+    expected_output: Answer in one sentence and do not add an unsolicited code example.

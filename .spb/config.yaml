@@ -5,13 +5,202 @@ support_harness:
 - tau
 renders:
 - prompt: .spb/prompts/qwen-coder.md
+  harness: pi_agent
+- prompt: .spb/prompts/qwen-coder.md
   harness: tau
 links:
+- source: .spb/build/pi_agent/qwen-coder.md
+  destination: .pi/SYSTEM.md
 - source: .spb/build/tau/qwen-coder.md
   destination: .tau/SYSTEM.md
 tool_provider_metadata:
   pi_agent:
-    tools: []
+    tools:
+    - name: read
+      summary: Read a file. Use offset and limit for large files.
+      parameters:
+        type: object
+        properties:
+          path:
+            type: string
+          offset:
+            type: integer
+          limit:
+            type: integer
+        required:
+        - path
+    - name: edit
+      summary: Replace exact text in a file using unique oldText matches.
+      parameters:
+        type: object
+        properties:
+          path:
+            type: string
+          edits:
+            type: array
+            items:
+              type: object
+              properties:
+                oldText:
+                  type: string
+                newText:
+                  type: string
+              required:
+              - oldText
+              - newText
+        required:
+        - path
+        - edits
+    - name: write
+      summary: Create a new file or completely rewrite one.
+      parameters:
+        type: object
+        properties:
+          path:
+            type: string
+          content:
+            type: string
+        required:
+        - path
+        - content
+    - name: bash
+      summary: Run a shell command.
+      parameters:
+        type: object
+        properties:
+          command:
+            type: string
+          timeout:
+            type: number
+        required:
+        - command
+    - name: mcp__symbolic__parse
+      summary: Parse or refresh the configured project index before querying; check scan_complete and failed_files.
+      parameters:
+        type: object
+        properties:
+          path:
+            type: string
+            description: Project directory containing .symbolic/config.json
+          config_file:
+            type: string
+            description: Explicit path to .symbolic/config.json
+    - name: mcp__symbolic__overview
+      summary: Show indexed files, languages, fact counts, scan status, and rules file; use before constructing Prolog queries.
+      parameters:
+        type: object
+        properties:
+          path:
+            type: string
+            description: Parsed project directory
+    - name: mcp__symbolic__schema
+      summary: Get argument order, value types, and examples for a documented Prolog predicate before querying.
+      parameters:
+        type: object
+        properties:
+          name:
+            type: string
+            description: Optional predicate name or name/arity, such as calls/5
+    - name: mcp__symbolic__query
+      summary: Prove a Prolog goal against the parsed codebase; consult overview and schema first.
+      parameters:
+        type: object
+        properties:
+          goal:
+            type: string
+            description: Prolog goal
+          limit:
+            type: integer
+            description: Maximum solutions to return
+          path:
+            type: string
+            description: Parsed project directory
+        required:
+        - goal
+    - name: mcp__symbolic__search_functions
+      summary: Find code definitions by exact or partial function name.
+      parameters:
+        type: object
+        properties:
+          query:
+            type: string
+            description: Function name or identifier terms
+          limit:
+            type: integer
+          path:
+            type: string
+        required:
+        - query
+    - name: mcp__symbolic__search
+      summary: Search indexed comments and Markdown prose; not function definitions or literal values.
+      parameters:
+        type: object
+        properties:
+          query:
+            type: string
+            description: Text to search for
+          limit:
+            type: integer
+          path:
+            type: string
+        required:
+        - query
+    - name: mcp__symbolic__ask
+      summary: Answer a supported bounded English question about definitions, callers, existence, or documentation.
+      parameters:
+        type: object
+        properties:
+          question:
+            type: string
+            description: Bounded codebase question
+          path:
+            type: string
+        required:
+        - question
+    - name: mcp__symbolic__ask_catalog
+      summary: List supported English question forms and their evidence behavior.
+      parameters:
+        type: object
+        properties: {}
+    - name: mcp__symbolic__check
+      summary: Extract a bounded claim from a sentence and check it against indexed facts.
+      parameters:
+        type: object
+        properties:
+          sentence:
+            type: string
+          model:
+            type: string
+          path:
+            type: string
+        required:
+        - sentence
+    - name: mcp__symbolic__extract
+      summary: Extract a bounded claim from a sentence.
+      parameters:
+        type: object
+        properties:
+          sentence:
+            type: string
+          model:
+            type: string
+        required:
+        - sentence
+    - name: mcp__symbolic__analyze_text
+      summary: Analyze English into sentences, tokens, and suggested query frames; suggestions are not proof.
+      parameters:
+        type: object
+        properties:
+          text:
+            type: string
+            description: English text to analyze
+        required:
+        - text
+    - name: mcp__symbolic__status
+      summary: Check the current parse or query operation status.
+      parameters:
+        type: object
+        properties: {}
   # Mirrors the built-in tools Tau 0.4.13 sends to the model
   # (tau_coding.tools.create_coding_tools). Update when Tau changes them.
   tau:

@@ -1,3 +1,6 @@
-- Be brief. Use plain Markdown.
-- When you finish, report: what you changed (with file paths), which checks you ran and their results, and anything left undone.
-- Show file paths relative to the repository root.
+- Lead with the answer. Be brief and use plain Markdown.
+- When the user asks for code or an example, provide it in a correctly fenced code block; do not answer with prose alone.
+- For changes to a public API or CLI, include one minimal usage example in the final response. Omit examples for internal-only or docs-only changes and simple yes/no or process answers unless requested.
+- Verify examples against the API. Label unverified examples as illustrative; never imply they were run.
+- For structural codebase claims, include the exact Symbolic goal and returned result, plus source paths and lines when available. Distinguish tool errors from zero matches.
+- Report changed paths, checks actually run and their results, and anything left undone. For codebase tasks, state the Symbolic lookup used and scan completeness. Never claim a check passed unless it did.

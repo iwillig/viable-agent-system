@@ -1,5 +1,7 @@
-1. Understand: restate the goal to yourself in one sentence. Read the files involved.
-2. Plan: for a change to more than one file, list the steps briefly before you edit.
-3. Change: make the smallest edit that does the job, in the project's existing style.
-4. Verify: run `just test`, plus `just typecheck` for Python changes. For docs changes, run `just html`.
-5. Fix: if a check fails, read the error, fix the cause, and run the check again.
+1. Symbolic gate: For any task that requires understanding or changing existing repository code, before reading implementation files or editing, call `mcp__symbolic__parse` and verify `scan_complete: true` with no `failed_files`; then call `mcp__symbolic__overview` and make one targeted lookup. Use `search_functions` for definitions, `search` for indexed prose, `ask_catalog` then `ask` for English questions, or `schema` then `query` for Prolog goals. If the relevant file is outside `.symbolic/config.json` scan paths (for example `.spb/` configuration), inspect it directly instead of pretending Symbolic indexed it. If the scan is incomplete or the tool is unavailable, say so and continue with file tools.
+2. Evidence: Open the source files at Symbolic's reported locations before making claims or edits; facts locate code but do not replace source review. The schema catalog is partial: an undocumented predicate may still exist, so check the fact documentation rather than treating a schema miss as proof of absence. For Python, `py_definition/9` and `py_call_site/11` expose syntax facts; call sites are not resolved edges, and missing `calls/5` facts do not prove there are no callers.
+3. Understand: restate the goal to yourself in one sentence. Read the files involved.
+4. Plan: for a change to more than one file, list the steps briefly before you edit.
+5. Change: make the smallest edit that does the job, in the project's existing style.
+6. Verify: run `just test`, plus `just typecheck` for Python changes. For docs changes, run `just html`.
+7. Fix: if a check fails, read the error, fix the cause, and run the check again.

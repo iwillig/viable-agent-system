@@ -4,17 +4,18 @@ created: 2026-12-12
 human_reviewed: false
 ---
 
-# TUI operations room
+# TUI dashboard
 
 ```console
 $ vas tui
 ```
 
 Opens a [Textual](https://textual.textualize.io/)-based terminal
-**operations room** over the task graph, laid out after Stafford Beer's
-Project Cybersyn: a place that receives, stores, and surfaces information
-for speedy decision-making, with pain signals that bypass the hierarchy
-and instruments instead of retrospective charts.
+**dashboard** over the task graph. The layout follows Stafford Beer's
+Project Cybersyn operations room — pain signals at the top, instruments
+instead of charts, a layout that shows the feedback loop — but the
+language on screen is plain English. The VSM codes are kept as small
+tags, and the glossary below maps every term back to the design docs.
 
 ## Terminal requirement
 
@@ -37,63 +38,79 @@ unreadable stdin is a bug, not a feature (fixed in issue #98).
 
 Top to bottom:
 
-- **Status bar** — the recursion level on screen (`level 1/2: <title>`),
-  the algedonic count, and the active work-board filter. A level is a task
-  *with children*; a flat graph has none, and the bar then reads `top level`
+- **Status bar** — the current level (`level 1/2: <title>`), the alert
+  count, and the active work-board filter. A level is a task *with
+  children*; a flat graph has none, and the bar then reads `top level`
   while the work board lists the top-level queue.
-- **Algedonic strip** — live pathology findings for the current level
-  (S2 overload, S4 starvation). Orange when anything deviates, dim
-  "all channels nominal" when clean. Pain signals are visible without
-  navigating anywhere.
+- **Alerts strip** — live pathology findings for the current level
+  (too much work in progress; finished work without reflection). Orange
+  when anything is wrong, dim "no active alerts" when clean. Problems are
+  visible without navigating anywhere.
 - **Three panels**:
-  - *VSM instruments* — one segmented gauge per system at the selected
-    level, from `recursion.vsm_view`: S1 units, S2 leases, S3 ready
-    queue, S3\* failed checks, S4 traces, S5 templates. Colour is
-    functional: cyan = readout, amber = secondary warning, orange =
-    alert.
-  - *Data feed* — the event log as telex, newest last: timestamp, event
-    type, record id. Failure and pathology events are orange.
+  - *System health* — one gauge per system at the selected level, from
+    the VSM view: work in progress, coordination (leases), ready queue,
+    failed checks, traces, templates. Colour is functional: cyan =
+    readout, amber = secondary warning, orange = alert.
+  - *Activity feed* — the event log, newest last: timestamp, event type,
+    record id. Failure and pathology events are orange.
   - *Work board* — the current level's units (columns *Title, State,
     Pri*), sized to fit without horizontal scrolling; long titles are
     truncated in the row and shown in full in the detail popup.
 - **Footer** — the key bindings.
 
-Below roughly 100 columns the feed panel yields and the room splits in
+Below roughly 100 columns the activity feed yields and the room splits in
 two, so the work board keeps its columns.
 
 Selecting a work-board row opens a **detail popup** (modal): title,
-state, priority, OCC version, id, body, and the full trace log. Tall
-content scrolls inside the popup; `escape` closes it.
+state, priority, version, id, body, and the full trace log. Tall content
+scrolls inside the popup; `escape` closes it.
 
 ## Keys
 
 | Key | Action |
 | --- | --- |
-| `d` | Open the deviation log (current algedonic findings) |
+| `d` | Open the alerts screen (current pathology findings) |
 | `f` | Cycle the work-board filter (all → todo → in progress → done) |
-| `l` | Cycle the recursion levels (tasks with children) the room looks at |
+| `l` | Cycle the levels (tasks with children) the room looks at |
 | `r` | Refresh from the database |
 | `q` | Quit |
-| `escape` | Close the detail popup or deviation log |
+| `escape` | Close the detail popup or the alerts screen |
 
 The footer shows the available keys; the header shows a clock.
+
+## Plain terms ↔ VSM systems
+
+The design docs (`docs/design.md`, `docs/vsm-research.md`) describe the
+system in Stafford Beer's Viable System Model vocabulary. The dashboard
+uses plain language; this table maps the two.
+
+| Dashboard term | VSM system | Meaning |
+| --- | --- | --- |
+| work in progress | System 1 (S1) — units | the work being done |
+| coordination | System 2 (S2) — coordination | leases and dependencies in flight |
+| ready queue | System 3 (S3) — control | what can be started next |
+| failed checks | System 3* (S3*) — audit | checks run with a non-zero exit |
+| traces | System 4 (S4) — intelligence | traces and lessons being captured |
+| templates | System 5 (S5) — policy | work templates governing the units |
+| alerts strip / alerts screen | algedonic channel | pain signals that bypass the hierarchy |
+| activity feed | telex / event log | the append-only event stream |
+| level | recursion level | a task with children; its units are its S1 |
 
 ## Notes
 
 - The TUI reads the same resolved database as the CLI; use `--db`/`VAS_DB`
   considerations from {doc}`configuration` if you keep separate graphs.
-- The room is read-mostly: mutate work through the CLI (or an agent
+- The dashboard is read-mostly: mutate work through the CLI (or an agent
   over MCP) so every change lands in the event log.
-- Every readout traces to an existing module API — `recursion.vsm_view`
-  for the instruments, `pathology.scan` for the algedonic channel,
-  `events.read_events` for the feed. Nothing on screen is invented, and
-  escalation state over time is not stored yet: the deviation log shows
-  what deviates *now*.
+- Every readout traces to an existing module API — the VSM view for the
+  gauges, `pathology.scan` for the alerts, `events.read_events` for the
+  feed. Nothing on screen is invented, and escalation state over time is
+  not stored yet: the alerts screen shows what is wrong *now*.
 - The operations-room layout replaced the table-centric dashboard
-  (issue #109); the detail popup from #107 is unchanged. On a flat graph
-  (no nested tasks) the room shows the top-level queue with globally
+  (issue #109); plain terms replaced the VSM jargon on screen (issue
+  #114); the detail popup from #107 is unchanged. On a flat graph (no
+  nested tasks) the room shows the top-level queue with globally
   aggregated gauges — a childless root is not a level (#112).
 - Design sources: `docs/diagrams/opsroom-layout.plantuml`,
   `docs/diagrams/opsroom-deviation-log.plantuml`, and
-  `docs/diagrams/opsroom-feedback-loop.plantuml`; the reasoning lives in
-  `docs/design.md` ("Operations room") and DEVELOPMENT_NOTES.md.
+  `docs/diagrams/opsroom-feedback-loop.plantuml`.

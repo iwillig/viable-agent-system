@@ -45,6 +45,15 @@ def mcp():
     serve()
 
 
+@main.command("tui")
+@click.option("--db", "db_flag", default=None)
+def tui_cmd(db_flag: str | None):
+    """Open the Textual dashboard over the local graph."""
+    from . import tui
+
+    tui.run(_task_engine(db_flag))
+
+
 @main.command("demo")
 @click.option("--db", "db_flag", default=None)
 def demo_cmd(db_flag: str | None):

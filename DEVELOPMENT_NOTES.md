@@ -113,6 +113,15 @@ project-applicable views over observed facts, preserve source locations and
 lexical identity, and never turn missing facts into dead-code or no-caller
 verdicts.
 
+### 2026-12-12 — Handle WAL mode contention across concurrent starters
+
+The migration runner already retries concurrent schema upgrades, but each new
+SQLite connection first executes `PRAGMA journal_mode=WAL`. Two processes can
+race at that earlier step and receive `SQLITE_BUSY` before migration
+coordination begins. Connection setup now retries only SQLite busy/locked
+codes within a bounded five-second window, then restores the normal
+`busy_timeout`; unrelated database errors still fail immediately.
+
 ### Backfill note
 
 The idea log starts here. Earlier decisions live in the issue graph and the

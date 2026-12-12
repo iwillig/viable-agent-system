@@ -7,8 +7,10 @@ and concurrent starters.
 """
 
 import shutil
+import sqlite3
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -107,6 +109,27 @@ def test_engine_sets_pragmas(xdg):
     assert journal == "wal"
     assert busy == 5000
     assert fk == 1
+
+
+def test_engine_retries_wal_setup_after_busy(xdg):
+    """A concurrent writer can briefly block the first WAL-mode switch."""
+    db_path = xdg / "wal-busy.db"
+    blocker = sqlite3.connect(db_path, check_same_thread=False)
+    blocker.execute("BEGIN IMMEDIATE")
+
+    def release_lock():
+        blocker.rollback()
+        blocker.close()
+
+    release = threading.Timer(0.25, release_lock)
+    release.start()
+    engine = db.make_engine(db_path)
+    try:
+        with engine.connect() as conn:
+            assert conn.execute(text("PRAGMA journal_mode")).scalar() == "wal"
+    finally:
+        release.join()
+        engine.dispose()
 
 
 def test_init_creates_schema_and_is_idempotent(runner, xdg):

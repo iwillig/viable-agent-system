@@ -33,6 +33,10 @@ the audit trail of *what* changed.
 - `CHANGELOG.md` and `DEVELOPMENT_NOTES.md`, plus an AGENTS.md section
   describing how to maintain them (issue #21).
 
+### Fixed
+
+- SQLite startup now retries transient busy/locked errors while enabling WAL, with a five-second bound (issue #91).
+
 ### Notes
 
 - The four research documents from issue #18 (LLM planning survey, evidence

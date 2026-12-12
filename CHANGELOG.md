@@ -21,6 +21,11 @@ the audit trail of *what* changed.
 
 ### Added
 
+- MCP tool surface on `vas mcp`: thirteen tools over stdio — task queue
+  and task reads, event tail, pathology alerts, VSM health, reflected
+  schema, lessons, plus task add/update/claim/release/complete and trace
+  add, with `writer = "mcp"` attribution in the event log (issues #120,
+  #121).
 - TUI schema panel: every table reflected from the live database (SQLAlchemy
   inspector) with column and row counts; selecting a table opens its columns,
   types, key flags, and foreign keys (issue #116).
@@ -69,6 +74,10 @@ the audit trail of *what* changed.
 
 ### Fixed
 
+- Sync preserves the remote issue's status on first ingest instead of
+  filing closed issues as `todo`, and one failing record no longer
+  aborts the whole pass: it is counted and logged as a
+  `sync.record_failed` event (issue #123).
 - TUI dashboard polish (issue #103): the detail pane caps and scrolls instead
   of clipping its last line (and now shows the OCC version); table columns
   are sized to fit 80-column terminals (titles truncate in the row, full

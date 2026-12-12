@@ -22,7 +22,7 @@ the audit trail of *what* changed.
 ### Added
 
 - Project-local `symbolic-tools` MCP setup and scan configuration, with documented Python extraction coverage caveats (issue #86).
-- Pi Qwen prompt now lists the available Symbolic MCP tools and requires a complete Symbolic-first lookup for repository code tasks, followed by source verification.
+- Pi Qwen prompt now lists the available Symbolic MCP tools, requires a complete Symbolic-first lookup for repository code tasks, and is linked at `.pi/SYSTEM.md`.
 - Qwen responses now include requested code and useful usage examples, with prompt-evaluation cases for code examples and concise non-code answers.
 
 - Vision document (`docs/vision.md`) and a committed PDF (`docs/vision.pdf`)

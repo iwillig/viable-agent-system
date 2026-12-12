@@ -33,6 +33,10 @@ its executable path. The checked-in [`.mcp.json`](../.mcp.json) registers
 its MCP server through `bin/symbolic-mcp`, which changes to this checkout
 before starting `symbolic serve`.
 
+The Qwen prompt renders for Pi and is linked at `.pi/SYSTEM.md`, which points
+to `.spb/build/pi_agent/qwen-coder.md`. Run `spb render` on checkout and after
+prompt edits to create or refresh the target; the link is recorded in `.spb/config.yaml`.
+
 Run `symbolic parse` from this repository once before querying. The MCP
 server can also parse and answer questions against its in-memory snapshot;
 run one server per project, and parse again after changes to refresh it.

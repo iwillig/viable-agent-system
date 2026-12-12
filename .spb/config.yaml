@@ -9,6 +9,8 @@ renders:
 - prompt: .spb/prompts/qwen-coder.md
   harness: tau
 links:
+- source: .spb/build/pi_agent/qwen-coder.md
+  destination: .pi/SYSTEM.md
 - source: .spb/build/tau/qwen-coder.md
   destination: .tau/SYSTEM.md
 tool_provider_metadata:

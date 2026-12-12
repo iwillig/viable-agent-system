@@ -46,11 +46,15 @@ Top to bottom:
   (too much work in progress; finished work without reflection). Orange
   when anything is wrong, dim "no active alerts" when clean. Problems are
   visible without navigating anywhere.
-- **Three panels**:
-  - *System health* — one gauge per system at the selected level, from
-    the VSM view: work in progress, coordination (leases), ready queue,
-    failed checks, traces, templates. Colour is functional: cyan =
-    readout, amber = secondary warning, orange = alert.
+- **Panels**:
+  - *System health* (left column, top) — one gauge per system at the
+    selected level, from the VSM view: work in progress, coordination
+    (leases), ready queue, failed checks, traces, templates. Colour is
+    functional: cyan = readout, amber = secondary warning, orange = alert.
+  - *Schema* (left column, below health) — every table in the database,
+    reflected live at each refresh, with column and row counts; selecting
+    a row shows that table's columns, types, pk / not-null / default
+    flags, and foreign keys.
   - *Activity feed* — the event log, newest last: timestamp, event type,
     record id. Failure and pathology events are orange.
   - *Work board* — the current level's units (columns *Title, State,

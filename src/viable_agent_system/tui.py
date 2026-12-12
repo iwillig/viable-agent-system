@@ -17,7 +17,7 @@ import time
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import MetaData, Table, func, inspect, select
 from sqlalchemy.engine import Engine
 from textual import events
 from textual.app import App, ComposeResult
@@ -165,13 +165,16 @@ class DashboardApp(App[None]):
     #alerts {{ height: 3; border: round {ORANGE}; color: {ORANGE}; padding: 0 1; }}
     #alerts.nominal {{ border: round {PANEL}; color: {DIM}; }}
     #panels {{ height: 1fr; }}
-    #vsm {{ width: 29%; border: round {PANEL}; padding: 0 1; }}
+    #leftcol {{ width: 29%; }}
+    #vsm {{ height: auto; border: round {PANEL}; padding: 0 1; }}
+    #schema {{ height: 1fr; border: round {PANEL}; padding: 0 1; }}
+    #schema-table {{ height: 1fr; }}
     #feedcol {{ width: 31%; border: round {PANEL}; padding: 0 1; }}
     #boardcol {{ width: 40%; border: round {PANEL}; padding: 0 1; }}
     /* Below ~100 columns three panels cannot all stay legible: drop the
        feed and split the room in two so the work board keeps its columns. */
     #panels.narrow #feedcol {{ display: none; }}
-    #panels.narrow #vsm {{ width: 50%; }}
+    #panels.narrow #leftcol {{ width: 50%; }}
     #panels.narrow #boardcol {{ width: 50%; }}
     #work-table {{ height: 1fr; }}
     #board-hint {{ height: 1; color: {DIM}; }}
@@ -191,14 +194,21 @@ class DashboardApp(App[None]):
         self._level: str | None = None
         self._filter: str | None = None
         self._findings: list[dict[str, Any]] = []
+        self._schema_names: set[str] = set()
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
         yield Static(id="status-bar")
         yield Static(id="alerts")
         with OpsRoomLayout(id="panels"):
-            with Vertical(id="vsm"):
-                yield Static(id="vsm-body")
+            with Vertical(id="leftcol"):
+                with Vertical(id="vsm"):
+                    yield Static(id="vsm-body")
+                # The data model underneath, reflected from the database
+                # (#116): tables with column/row counts, drill into columns.
+                with Vertical(id="schema"):
+                    yield Static(id="schema-title")
+                    yield TaskTable(id="schema-table", cursor_type="row")
             with Vertical(id="feedcol"):
                 yield Static(id="feed-body")
             with Vertical(id="boardcol"):
@@ -214,6 +224,10 @@ class DashboardApp(App[None]):
         table.add_column("Title")
         table.add_column("State", width=12)
         table.add_column("Pri", width=3)
+        schema = self.query_one("#schema-table", DataTable)
+        schema.add_column("Table", width=14)
+        schema.add_column("Cols", width=4)
+        schema.add_column("Rows", width=5)
         self.refresh_dashboard()
 
     def reflow_columns(self) -> None:
@@ -332,6 +346,7 @@ class DashboardApp(App[None]):
 
         self.query_one("#vsm-body", Static).update(self._gauge_markup(view))
         self.query_one("#feed-body", Static).update(self._feed_markup())
+        self._refresh_schema()
         self.query_one("#board-title", Static).update(
             f"[bold]WORK BOARD[/]  ·  {level_title or 'top level'}"
             f"  ·  filter {self._filter or 'all'}"
@@ -456,12 +471,56 @@ class DashboardApp(App[None]):
             lines.append(f"[{colour}]{line}[/]")
         return "\n".join(lines)
 
+    def _refresh_schema(self) -> None:
+        """List every table in the database, reflected at refresh time (#116)."""
+        insp = inspect(self.engine)
+        names = sorted(insp.get_table_names())
+        self._schema_names = set(names)
+        metadata = MetaData()
+        schema = self.query_one("#schema-table", DataTable)
+        schema.clear()
+        with self.engine.connect() as conn:
+            for name in names:
+                reflected = Table(name, metadata, autoload_with=self.engine)
+                count = conn.execute(
+                    select(func.count()).select_from(reflected)
+                ).scalar_one()
+                schema.add_row(
+                    name, str(len(insp.get_columns(name))), str(count), key=name
+                )
+        self.query_one("#schema-title", Static).update(f"SCHEMA · {len(names)} tables")
+
+    def _schema_body(self, name: str) -> str:
+        """Columns, key flags, and foreign keys for one table."""
+        insp = inspect(self.engine)
+        pk = set(insp.get_pk_constraint(name).get("constrained_columns") or [])
+        lines = []
+        for col in insp.get_columns(name):
+            flags = []
+            if col["name"] in pk:
+                flags.append("pk")
+            if not col["nullable"]:
+                flags.append("not null")
+            if col.get("default") is not None:
+                flags.append(f"default {col['default']}")
+            line = f"  {col['name']}  {col['type']}"
+            lines.append(line + ("  " + " ".join(flags) if flags else ""))
+        for fk in insp.get_foreign_keys(name):
+            lines.append(
+                f"  fk {'+'.join(fk['constrained_columns'])}"
+                f" -> {fk['referred_table']}({'+'.join(fk['referred_columns'])})"
+            )
+        return "\n".join(lines)
+
     def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
-        task_id = str(event.row_key.value)
-        task = tasks.get_task(self.engine, task_id)
+        key = str(event.row_key.value)
+        if key in self._schema_names:
+            self.push_screen(TaskDetailModal(key, self._schema_body(key)))
+            return
+        task = tasks.get_task(self.engine, key)
         if task is None:
             return
-        task_traces = traces.list_traces(self.engine, task_id)
+        task_traces = traces.list_traces(self.engine, key)
         trace_lines = "\n".join(
             f"- [{entry['type']}] {entry['content']}" for entry in task_traces
         )

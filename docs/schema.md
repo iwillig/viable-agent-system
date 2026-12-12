@@ -194,6 +194,14 @@ Durable PR annotations (two-layer-storage: these stay local, never projected).
 | `status` | TEXT NOT NULL | CHECK: `running \| complete`; holds transient review state |
 | `created_at` | REAL NOT NULL | |
 
+### `template_plans` and `template_steps`
+
+Local-only recurring work plans (Phase 4.1, issue #45). `template_plans`
+holds the reusable plan and its `projection_granularity` (`coarse` or
+`fine`); `template_steps` holds ordered child-task recipes. Instantiation
+creates ordinary `tasks` linked by `parent_id` and `template_id`. Local views
+are always fine-grained; remote views follow the configured granularity.
+
 ### `appendix`
 
 Raw unprojected information (two-layer-storage; resolved as a same-DB table,
@@ -215,6 +223,8 @@ Alembic, configured against the sqlalchemy engine used by `vas init`:
 - Migration `0002` creates all tables above plus the `events` triggers.
 - Migration `0003` adds `lessons.reinforced_at`, the anchor used by the
   Phase 3.3 confidence decay/reinforcement scheduler.
+- Migration `0004` adds local-only `template_plans` and ordered
+  `template_steps` for Phase 4.1.
 - Re-running `vas init` is idempotent (upgrade head is a no-op when current).
 - `sqlalchemy` and `alembic` are added to the Pipfile in issue #31 (neither
   is present today). Alembic is pure Python and follows SQLAlchemy's

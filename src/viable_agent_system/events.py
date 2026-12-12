@@ -19,8 +19,10 @@ import time
 import uuid as uuid_module
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import insert, select
 from sqlalchemy.engine import Engine
+
+from .models import Event
 
 #: Chain value for the first event in a database.
 GENESIS_HASH = "genesis"
@@ -58,10 +60,7 @@ def canonical_hash(row: dict[str, Any]) -> str:
 def head_hash(conn) -> str:
     """The prev_hash value the next event must carry."""
     row = conn.execute(
-        text(
-            "SELECT uuid, seq, type, record_type, record_id, payload, "
-            "source, writer, created_at, prev_hash FROM events ORDER BY seq DESC LIMIT 1"
-        )
+        select(Event).order_by(Event.seq.desc()).limit(1)
     ).mappings().first()
     if row is None:
         return GENESIS_HASH
@@ -91,30 +90,20 @@ def append_event(
     with engine.begin() as conn:
         prev = head_hash(conn)
         conn.execute(
-            text(
-                "INSERT INTO events(uuid, type, record_type, record_id, payload, "
-                "source, writer, created_at, prev_hash) "
-                "VALUES (:uuid, :type, :record_type, :record_id, :payload, "
-                ":source, :writer, :created_at, :prev_hash)"
-            ),
-            {
-                "uuid": event_uuid,
-                "type": type,
-                "record_type": record_type,
-                "record_id": record_id,
-                "payload": payload_json,
-                "source": source,
-                "writer": writer,
-                "created_at": ts,
-                "prev_hash": prev,
-            },
+            insert(Event).values(
+                uuid=event_uuid,
+                type=type,
+                record_type=record_type,
+                record_id=record_id,
+                payload=payload_json,
+                source=source,
+                writer=writer,
+                created_at=ts,
+                prev_hash=prev,
+            )
         )
         row = conn.execute(
-            text(
-                "SELECT uuid, seq, type, record_type, record_id, payload, "
-                "source, writer, created_at, prev_hash FROM events WHERE uuid = :uuid"
-            ),
-            {"uuid": event_uuid},
+            select(Event).where(Event.uuid == event_uuid)
         ).mappings().one()
     return dict(row)
 
@@ -132,10 +121,7 @@ def verify_chain(engine: Engine) -> list[str]:
         rows = [
             dict(row)
             for row in conn.execute(
-                text(
-                    "SELECT uuid, seq, type, record_type, record_id, payload, "
-                    "source, writer, created_at, prev_hash FROM events ORDER BY seq ASC"
-                )
+                select(Event).order_by(Event.seq.asc())
             ).mappings().all()
         ]
 
@@ -161,22 +147,14 @@ def read_events(
     limit: int | None = None,
 ) -> list[dict[str, Any]]:
     """Read events in logical-clock order (ascending ``seq``)."""
-    clauses = ["seq > :since_seq"]
-    params: dict[str, Any] = {"since_seq": since_seq}
+    stmt = select(Event).where(Event.seq > since_seq)
     if record_type is not None:
-        clauses.append("record_type = :record_type")
-        params["record_type"] = record_type
+        stmt = stmt.where(Event.record_type == record_type)
     if record_id is not None:
-        clauses.append("record_id = :record_id")
-        params["record_id"] = record_id
-    sql = (
-        "SELECT uuid, seq, type, record_type, record_id, payload, "
-        "source, writer, created_at, prev_hash FROM events "
-        f"WHERE {' AND '.join(clauses)} ORDER BY seq ASC"
-    )
+        stmt = stmt.where(Event.record_id == record_id)
+    stmt = stmt.order_by(Event.seq.asc())
     if limit is not None:
-        sql += " LIMIT :limit"
-        params["limit"] = limit
+        stmt = stmt.limit(limit)
     with engine.connect() as conn:
-        rows = conn.execute(text(sql), params).mappings().all()
+        rows = conn.execute(stmt).mappings().all()
     return [dict(row) for row in rows]

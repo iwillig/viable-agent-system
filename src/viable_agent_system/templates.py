@@ -12,10 +12,11 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import func, insert, select, update
 from sqlalchemy.engine import Engine
 
 from . import events, tasks
+from .models import Task, TemplatePlan, TemplateStep
 from .ulid import new_ulid
 
 GRANULARITIES = ("coarse", "fine")
@@ -37,11 +38,14 @@ def create_template(
     now = time.time()
     with engine.begin() as conn:
         conn.execute(
-            text(
-                "INSERT INTO template_plans(id, name, description, projection_granularity, created_at, updated_at) "
-                "VALUES (:id, :name, :description, :granularity, :now, :now)"
-            ),
-            {"id": template_id, "name": name, "description": description, "granularity": projection_granularity, "now": now},
+            insert(TemplatePlan).values(
+                id=template_id,
+                name=name,
+                description=description,
+                projection_granularity=projection_granularity,
+                created_at=now,
+                updated_at=now,
+            )
         )
     events.append_event(
         engine,
@@ -59,11 +63,7 @@ def create_template(
 def get_template(engine: Engine, template_id: str) -> dict[str, Any] | None:
     with engine.connect() as conn:
         row = conn.execute(
-            text(
-                "SELECT id, name, description, projection_granularity, created_at, updated_at "
-                "FROM template_plans WHERE id = :id"
-            ),
-            {"id": template_id},
+            select(TemplatePlan).where(TemplatePlan.id == template_id)
         ).mappings().first()
     return dict(row) if row else None
 
@@ -86,20 +86,25 @@ def add_step(
     with engine.begin() as conn:
         if position is None:
             position = conn.execute(
-                text("SELECT COALESCE(MAX(position) + 1, 0) FROM template_steps WHERE template_id = :id"),
-                {"id": template_id},
+                select(func.coalesce(func.max(TemplateStep.position) + 1, 0)).where(
+                    TemplateStep.template_id == template_id
+                )
             ).scalar_one()
         step_id = new_ulid()
         conn.execute(
-            text(
-                "INSERT INTO template_steps(id, template_id, position, title, body, check_cmd) "
-                "VALUES (:id, :template, :position, :title, :body, :check)"
-            ),
-            {"id": step_id, "template": template_id, "position": position, "title": title, "body": body, "check": check_cmd},
+            insert(TemplateStep).values(
+                id=step_id,
+                template_id=template_id,
+                position=position,
+                title=title,
+                body=body,
+                check_cmd=check_cmd,
+            )
         )
         conn.execute(
-            text("UPDATE template_plans SET updated_at = :now WHERE id = :id"),
-            {"now": time.time(), "id": template_id},
+            update(TemplatePlan)
+            .where(TemplatePlan.id == template_id)
+            .values(updated_at=time.time())
         )
     events.append_event(
         engine,
@@ -117,8 +122,7 @@ def add_step(
 def get_step(engine: Engine, step_id: str) -> dict[str, Any] | None:
     with engine.connect() as conn:
         row = conn.execute(
-            text("SELECT id, template_id, position, title, body, check_cmd FROM template_steps WHERE id = :id"),
-            {"id": step_id},
+            select(TemplateStep).where(TemplateStep.id == step_id)
         ).mappings().first()
     return dict(row) if row else None
 
@@ -126,11 +130,9 @@ def get_step(engine: Engine, step_id: str) -> dict[str, Any] | None:
 def list_steps(engine: Engine, template_id: str) -> list[dict[str, Any]]:
     with engine.connect() as conn:
         rows = conn.execute(
-            text(
-                "SELECT id, template_id, position, title, body, check_cmd FROM template_steps "
-                "WHERE template_id = :id ORDER BY position ASC"
-            ),
-            {"id": template_id},
+            select(TemplateStep)
+            .where(TemplateStep.template_id == template_id)
+            .order_by(TemplateStep.position.asc())
         ).mappings().all()
     return [dict(row) for row in rows]
 
@@ -157,8 +159,7 @@ def instantiate(
     )
     with engine.begin() as conn:
         conn.execute(
-            text("UPDATE tasks SET template_id = :template WHERE id = :id"),
-            {"template": template_id, "id": parent["id"]},
+            update(Task).where(Task.id == parent["id"]).values(template_id=template_id)
         )
     children: list[dict[str, Any]] = []
     for step in steps:
@@ -172,8 +173,7 @@ def instantiate(
         )
         with engine.begin() as conn:
             conn.execute(
-                text("UPDATE tasks SET template_id = :template WHERE id = :id"),
-                {"template": template_id, "id": child["id"]},
+                update(Task).where(Task.id == child["id"]).values(template_id=template_id)
             )
         children.append(tasks.get_task(engine, child["id"]) or child)
     events.append_event(

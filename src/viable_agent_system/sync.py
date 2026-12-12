@@ -20,10 +20,12 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from sqlalchemy import text
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
 
 from . import events, tasks
+from .models import Appendix, Fact, Lesson, Lock, SyncState, Task, TaskDep, Trace
 
 #: Contended fields projected to / folded from the remote.
 PROJECTED_FIELDS = ("status", "title", "priority")
@@ -72,11 +74,10 @@ class RemoteClient(Protocol):
 def get_sync_state(engine: Engine, task_id: str) -> dict[str, Any] | None:
     with engine.connect() as conn:
         row = conn.execute(
-            text(
-                "SELECT record_type, record_id, remote_id, last_synced_version, "
-                "last_remote_etag FROM sync_state WHERE record_type = 'task' AND record_id = :id"
-            ),
-            {"id": task_id},
+            select(SyncState).where(
+                SyncState.record_type == "task",
+                SyncState.record_id == task_id,
+            )
         ).mappings().first()
     return dict(row) if row else None
 
@@ -90,27 +91,33 @@ def upsert_sync_state(
     last_remote_etag: str | None = None,
 ) -> None:
     with engine.begin() as conn:
+        ins = sqlite_insert(SyncState).values(
+            record_type="task",
+            record_id=task_id,
+            remote_id=remote_id,
+            last_synced_version=last_synced_version,
+            last_remote_etag=last_remote_etag,
+        )
         conn.execute(
-            text(
-                "INSERT INTO sync_state(record_type, record_id, remote_id, "
-                "last_synced_version, last_remote_etag) "
-                "VALUES ('task', :id, :remote, :version, :etag) "
-                "ON CONFLICT(record_type, record_id) DO UPDATE SET "
-                "remote_id = COALESCE(excluded.remote_id, sync_state.remote_id), "
-                "last_synced_version = COALESCE(excluded.last_synced_version, sync_state.last_synced_version), "
-                "last_remote_etag = COALESCE(excluded.last_remote_etag, sync_state.last_remote_etag)"
-            ),
-            {"id": task_id, "remote": remote_id, "version": last_synced_version, "etag": last_remote_etag},
+            ins.on_conflict_do_update(
+                index_elements=["record_type", "record_id"],
+                set_={
+                    "remote_id": func.coalesce(ins.excluded.remote_id, SyncState.remote_id),
+                    "last_synced_version": func.coalesce(
+                        ins.excluded.last_synced_version, SyncState.last_synced_version
+                    ),
+                    "last_remote_etag": func.coalesce(
+                        ins.excluded.last_remote_etag, SyncState.last_remote_etag
+                    ),
+                },
+            )
         )
 
 
 def all_sync_state(engine: Engine) -> list[dict[str, Any]]:
     with engine.connect() as conn:
         rows = conn.execute(
-            text(
-                "SELECT record_type, record_id, remote_id, last_synced_version, "
-                "last_remote_etag FROM sync_state WHERE record_type = 'task'"
-            )
+            select(SyncState).where(SyncState.record_type == "task")
         ).mappings().all()
     return [dict(row) for row in rows]
 
@@ -343,20 +350,16 @@ def delete_task(engine: Engine, client: RemoteClient, task_id: str, *, writer: s
     remote_id = state["remote_id"] if state else None
 
     with engine.begin() as conn:
-        for table, column in (
-            ("task_deps", "task_id"),
-            ("task_deps", "depends_on_id"),
-            ("traces", "task_id"),
-            ("lessons", "source_task_id"),
-            ("facts", "task_id"),
-            ("appendix", "task_id"),
-        ):
-            conn.execute(text(f"DELETE FROM {table} WHERE {column} = :id"), {"id": task_id})
+        conn.execute(delete(TaskDep).where(TaskDep.task_id == task_id))
+        conn.execute(delete(TaskDep).where(TaskDep.depends_on_id == task_id))
+        conn.execute(delete(Trace).where(Trace.task_id == task_id))
+        conn.execute(delete(Lesson).where(Lesson.source_task_id == task_id))
+        conn.execute(delete(Fact).where(Fact.task_id == task_id))
+        conn.execute(delete(Appendix).where(Appendix.task_id == task_id))
         conn.execute(
-            text("DELETE FROM locks WHERE record_type = 'task' AND record_id = :id"),
-            {"id": task_id},
+            delete(Lock).where(Lock.record_type == "task", Lock.record_id == task_id)
         )
-        conn.execute(text("DELETE FROM tasks WHERE id = :id"), {"id": task_id})
+        conn.execute(delete(Task).where(Task.id == task_id))
 
     if remote_id is not None:
         client.close(remote_id)

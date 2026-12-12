@@ -10,13 +10,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical
 from textual.widgets import DataTable, Footer, Header, Label, Static
 
 from . import tasks, templates, traces
+from .models import TemplatePlan
 
 
 class DashboardApp(App[None]):
@@ -103,7 +104,9 @@ class DashboardApp(App[None]):
     def _template_names(self) -> list[str]:
         with self.engine.connect() as conn:
             rows = conn.execute(
-                text("SELECT name FROM template_plans ORDER BY name ASC LIMIT 10")
+                select(TemplatePlan.name)
+                .order_by(TemplatePlan.name.asc())
+                .limit(10)
             ).all()
         return [str(row[0]) for row in rows]
 

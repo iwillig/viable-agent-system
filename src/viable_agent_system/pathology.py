@@ -20,6 +20,16 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
 from . import events, traces
+from . import recursion as graph
+
+
+def _subtree_filter(engine, level_id):
+    """Return (SQL predicate, parameters) for an explicit task scope."""
+    ids = graph.descendant_ids(engine, level_id)
+    if not ids:
+        return " AND 0", {}
+    return (" AND (" + " OR ".join(f"t.id = :level_task{i}" for i in range(len(ids))) + ")"), \
+        {f"level_task{i}": value for i, value in enumerate(ids)}
 
 OVERLOAD_LIMIT = 3
 
@@ -40,47 +50,51 @@ class Finding:
         }
 
 
-def overloaded_tasks(engine: Engine) -> list[dict[str, Any]]:
+def overloaded_tasks(engine: Engine, *, level_id: str | None = None) -> list[dict[str, Any]]:
     """Return all in-progress tasks when S2 overload is present."""
+    predicate, params = ("", {})
+    if level_id is not None:
+        predicate, params = _subtree_filter(engine, level_id)
     with engine.connect() as conn:
-        rows = conn.execute(
-            text(
-                "SELECT id, title, status, priority, version FROM tasks "
-                "WHERE status = 'in_progress' ORDER BY priority ASC, created_at ASC"
-            )
-        ).mappings().all()
+        rows = conn.execute(text(
+            "SELECT t.id, t.title, t.status, t.priority, t.version FROM tasks t "
+            "WHERE t.status = 'in_progress'" + predicate + " ORDER BY t.priority ASC, t.created_at ASC"
+        ), params).mappings().all()
     return [dict(row) for row in rows]
 
 
-def starved_tasks(engine: Engine) -> list[dict[str, Any]]:
+def starved_tasks(engine: Engine, *, level_id: str | None = None) -> list[dict[str, Any]]:
     """Completed tasks lacking a reflection trace (S4 starvation)."""
+    predicate, params = ("", {})
+    if level_id is not None:
+        predicate, params = _subtree_filter(engine, level_id)
     with engine.connect() as conn:
-        rows = conn.execute(
-            text(
-                "SELECT t.id, t.title, t.status, t.priority, t.version FROM tasks t "
-                "WHERE t.status = 'done' AND NOT EXISTS ("
-                "SELECT 1 FROM traces tr WHERE tr.task_id = t.id AND tr.type = 'reflection'"
-                ") ORDER BY t.updated_at ASC, t.id ASC"
-            )
-        ).mappings().all()
+        rows = conn.execute(text(
+            "SELECT t.id, t.title, t.status, t.priority, t.version FROM tasks t "
+            "WHERE t.status = 'done' AND NOT EXISTS ("
+            "SELECT 1 FROM traces tr WHERE tr.task_id = t.id AND tr.type = 'reflection')"
+            + predicate + " ORDER BY t.updated_at ASC, t.id ASC"
+        ), params).mappings().all()
     return [dict(row) for row in rows]
 
 
-def scan(engine: Engine) -> list[Finding]:
+def scan(engine: Engine, *, level_id: str | None = None) -> list[Finding]:
     """Compute current pathology findings without emitting events."""
     findings: list[Finding] = []
-    overloaded = overloaded_tasks(engine)
+    overloaded = overloaded_tasks(engine, level_id=level_id)
     if len(overloaded) > OVERLOAD_LIMIT:
         ids = tuple(task["id"] for task in overloaded)
         findings.append(
             Finding(
                 "s2_overload",
                 "high",
-                f"{len(overloaded)} tasks are in progress; limit is {OVERLOAD_LIMIT}",
+                f"{len(overloaded)} tasks are in progress"
+                + ("" if level_id is None else f" within level {level_id}")
+                + f"; limit is {OVERLOAD_LIMIT}",
                 ids,
             )
         )
-    starved = starved_tasks(engine)
+    starved = starved_tasks(engine, level_id=level_id)
     for task in starved:
         findings.append(
             Finding(

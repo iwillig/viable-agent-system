@@ -92,15 +92,30 @@ def list_lessons(
     engine: Engine,
     *,
     task_id: str | None = None,
+    within_level: str | None = None,
     active_only: bool = True,
     limit: int | None = None,
 ) -> list[dict[str, Any]]:
-    """List lessons, prioritizing confidence and optionally task scope."""
+    """List lessons by confidence; task_id retains task/global semantics.
+
+    ``within_level`` selects active lessons sourced in a subtree. It does
+    not grant write access or change a lesson's source task.
+    """
     clauses: list[str] = []
     params: dict[str, Any] = {}
     if active_only:
         clauses.append("status = 'active'")
-    if task_id is not None:
+    if within_level is not None:
+        if task_id is not None:
+            raise ValueError("use task_id or within_level, not both")
+        from .recursion import descendant_ids
+
+        ids = descendant_ids(engine, within_level)
+        if not ids:
+            return []
+        clauses.append("source_task_id IN ({})".format(",".join(f":level{i}" for i in range(len(ids)))))
+        params.update({f"level{i}": value for i, value in enumerate(ids)})
+    elif task_id is not None:
         clauses.append("(source_task_id IS NULL OR source_task_id = :task_id)")
         params["task_id"] = task_id
     sql = "SELECT id, content, confidence, status, source_task_id, tags, created_at, updated_at, reinforced_at FROM lessons"

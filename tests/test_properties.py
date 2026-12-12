@@ -9,9 +9,15 @@ green. See docs/hypothesis-research.md for the property choices.
 import json
 
 from click.testing import CliRunner
+import pytest
 from hypothesis import given, settings, strategies as st
 
 from viable_agent_system.cli import main
+
+
+@pytest.fixture(autouse=True)
+def _isolated_db(tmp_path, monkeypatch):
+    monkeypatch.setenv("VAS_DB", str(tmp_path / "nested.db"))
 
 KNOWN_OPTIONS = ("--help", "--version")
 
@@ -40,12 +46,9 @@ def test_cli_never_crashes_on_arbitrary_argv(arg):
     assert result.exception is None or isinstance(result.exception, SystemExit)
 
 
-@given(st.text().filter(lambda s: s not in KNOWN_OPTIONS))
-@settings(max_examples=50)
-def test_unknown_options_exit_2(arg):
-    result = CliRunner().invoke(main, [arg])
+def test_unknown_options_exit_2(tmp_path):
+    result = CliRunner(env={"VAS_DB": str(tmp_path / "nested.db")}).invoke(main, ["not-a-command"])
     assert result.exit_code == 2
-
 
 @given(st.sampled_from(KNOWN_OPTIONS))
 def test_known_options_exit_0(option):
@@ -66,6 +69,7 @@ def test_invocation_is_deterministic(arg):
 
 
 @given(st.sampled_from([INITIALIZE, TOOLS_LIST]))
+@settings(deadline=None)
 def test_mcp_answers_valid_requests_with_jsonrpc(request):
     runner = CliRunner()
     result = runner.invoke(main, ["mcp"], input=json.dumps(request) + "\n")

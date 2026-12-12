@@ -60,8 +60,9 @@ def children(engine: Engine, task_id: str) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
-def _descendant_ids(engine: Engine, task_id: str) -> list[str]:
+def descendant_ids(engine: Engine, task_id: str) -> list[str]:
     """All task ids in the level's subtree (children, grandchildren, ...)."""
+    _task(engine, task_id)
     seen: list[str] = []
     visited = {task_id}
     stack = [task_id]
@@ -114,7 +115,7 @@ def vsm_view(engine: Engine, root_id: str) -> dict[str, Any]:
     unit_ids = [u["id"] for u in units]
     # The level's scope includes the root itself: audits, traces, and
     # lessons may be recorded against the level node, not just its units.
-    subtree_ids = [root_id, *_descendant_ids(engine, root_id)]
+    subtree_ids = [root_id, *descendant_ids(engine, root_id)]
 
     # S2 — coordination: dependencies among the level's tasks and active leases.
     with engine.connect() as conn:
@@ -215,6 +216,39 @@ def vsm_view(engine: Engine, root_id: str) -> dict[str, Any]:
         "s4": {"traces": task_traces, "lessons": level_lessons},
         "s5": {"templates": templates, "check_gates": policy_gates},
     }
+
+
+def run_level(engine: Engine, level_id: str, *, owner: str, claim: bool = True,
+              lease_seconds: float = 600.0) -> dict[str, Any] | None:
+    """Select and optionally claim an eligible direct child of a level root.
+
+    The root is not itself a unit. Scheduling a unit does not consume its
+    descendants; use that unit's own level to schedule its children.
+    """
+    from .tasks import claim_task
+
+    if not owner:
+        raise ValueError("owner must identify the worker")
+    if lease_seconds <= 0:
+        raise ValueError("lease_seconds must be positive")
+    _task(engine, level_id)
+    if level_id in descendant_ids(engine, level_id):
+        raise ValueError("cannot schedule work for a descendant of the level root")
+    candidates = vsm_view(engine, level_id)["s3"]["ready"]
+    if not candidates:
+        return None
+    if not claim:
+        return candidates[0]
+    claimed = claim_task(engine, candidates[0]["id"], owner=owner,
+                         lease_seconds=lease_seconds)
+    current = _task(engine, claimed["id"])
+    if current["parent_id"] != level_id:
+        raise LevelScopeChangedError("task membership changed during scheduling")
+    return current
+
+
+class LevelScopeChangedError(RuntimeError):
+    """A candidate changed level or lease eligibility before claiming."""
 
 
 def verify_hierarchy(engine: Engine) -> dict[str, Any]:

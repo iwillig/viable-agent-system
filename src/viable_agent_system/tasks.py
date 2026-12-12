@@ -121,6 +121,23 @@ def list_tasks(engine: Engine, *, status: str | None = None, limit: int | None =
     return [dict(row) for row in rows]
 
 
+def _validate_parent_change(conn, task_id: str, parent_id: str | None) -> None:
+    """Prevent cycles and orphaned tasks before changing a parent link."""
+    if parent_id is None:
+        return
+    ancestor = parent_id
+    seen = {task_id}
+    while ancestor is not None:
+        if ancestor in seen:
+            raise ValueError("parent change would create a cycle")
+        seen.add(ancestor)
+        row = conn.execute(text("SELECT parent_id FROM tasks WHERE id = :id"),
+                           {"id": ancestor}).first()
+        if row is None:
+            raise ValueError("task or parent no longer exists")
+        ancestor = row[0]
+
+
 def update_task(
     engine: Engine,
     task_id: str,
@@ -134,9 +151,14 @@ def update_task(
         raise ValueError(f"not updatable: {sorted(unknown)}")
     if "status" in fields and fields["status"] not in STATUSES:
         raise ValueError(f"invalid status {fields['status']!r}; must be one of {STATUSES}")
-    if "parent_id" in fields and fields["parent_id"] is not None:
-        if get_task(engine, fields["parent_id"]) is None:
-            raise ValueError(f"parent task {fields['parent_id']!r} does not exist")
+    if "parent_id" in fields:
+        with engine.begin() as conn:
+            current = conn.execute(text("SELECT parent_id FROM tasks WHERE id = :id"),
+                                   {"id": task_id}).first()
+            if current is None:
+                raise KeyError(f"task {task_id!r} not found")
+            if current[0] != fields["parent_id"]:
+                _validate_parent_change(conn, task_id, fields["parent_id"])
 
     assignments = ", ".join(f"{name} = :{name}" for name in fields)
     params: dict[str, Any] = dict(fields)
@@ -288,9 +310,11 @@ def task_next(
     *,
     owner: str | None = None,
     claim: bool = True,
+    under: str | None = None,
 ) -> dict[str, Any] | None:
     """Highest-priority ``todo`` task with no unresolved blockers.
 
+    ``under`` restricts selection to descendants of an existing level root.
     Skips tasks with a dependency that is not ``done`` and tasks leased by
     someone other than ``owner`` (an expired lease does not block).
 
@@ -307,6 +331,22 @@ def task_next(
             row = conn.execute(
                 text(_NEXT_CANDIDATE_SQL), {"now": now, "owner": owner}
             ).mappings().first()
+            if under is not None:
+                from . import recursion
+
+                descendants = recursion.descendant_ids(engine, under)
+                if not descendants:
+                    return None
+                scope_sql = ",".join(f":scope{i}" for i in range(len(descendants)))
+                row = conn.execute(
+                    text(_NEXT_CANDIDATE_SQL.replace(
+                        "FROM tasks t WHERE ", f"FROM tasks t WHERE t.id IN ({scope_sql}) AND ", 1
+                    )),
+                    {"now": now, "owner": owner,
+                     **{f"scope{i}": value for i, value in enumerate(sorted(descendants))}},
+                ).mappings().first()
+                if row is None:
+                    return None
             if row is None:
                 return None
             if owner is None or not claim:

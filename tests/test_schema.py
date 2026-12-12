@@ -102,7 +102,9 @@ def test_second_migration_version_applies_cleanly(init_db):
     """A database stamped at 0001 upgrades through all current revisions."""
     engine, db_path = init_db
     # Simulate a database left at the baseline by an older release.
-    all_current_tables = EXPECTED_TABLES | {"template_plans", "template_steps"}
+    all_current_tables = (
+        EXPECTED_TABLES | {"template_plans", "template_steps", "monitored_repos"}
+    )
     with engine.begin() as conn:
         for table in sorted(all_current_tables):
             conn.execute(text(f"DROP TABLE IF EXISTS {table}"))

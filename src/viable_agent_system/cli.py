@@ -482,6 +482,70 @@ def pathology_scan(db_flag):
 
 
 @main.group()
+def monitor():
+    """Watch repositories and feed their changes into the event log."""
+
+
+@monitor.command("add")
+@click.argument("repo")
+@click.option("--db", "db_flag", default=None)
+def monitor_add(repo, db_flag):
+    """Start watching a repository (owner/name)."""
+    from . import monitor as monitor_mod
+
+    engine = _task_engine(db_flag)
+    monitor_mod.add_watch(engine, repo, writer=_default_writer())
+    click.echo(f"watching {repo}")
+
+
+@monitor.command("remove")
+@click.argument("repo")
+@click.option("--db", "db_flag", default=None)
+def monitor_remove(repo, db_flag):
+    """Stop watching a repository."""
+    from . import monitor as monitor_mod
+
+    engine = _task_engine(db_flag)
+    if monitor_mod.remove_watch(engine, repo):
+        click.echo(f"stopped watching {repo}")
+    else:
+        click.echo(f"not watching {repo}", err=True)
+        raise SystemExit(1)
+
+
+@monitor.command("list")
+@click.option("--db", "db_flag", default=None)
+def monitor_list(db_flag):
+    """List watched repositories."""
+    from . import monitor as monitor_mod
+
+    engine = _task_engine(db_flag)
+    watches = monitor_mod.list_watches(engine)
+    if not watches:
+        click.echo("(no watched repos)")
+        return
+    for watch in watches:
+        click.echo(watch["repo"])
+
+
+@monitor.command("run")
+@click.option("--db", "db_flag", default=None)
+def monitor_run(db_flag):
+    """Poll every watched repo once and append repo.change events."""
+    from . import github_adapter, monitor as monitor_mod
+
+    engine = _task_engine(db_flag)
+    total = 0
+    for watch in monitor_mod.list_watches(engine):
+        source = github_adapter.GitHubPullSource(watch["repo"])
+        appended = monitor_mod.poll_repo(engine, source, watch["repo"])
+        total += len(appended)
+        click.echo(f"{watch['repo']}: {len(appended)} new events")
+    if total == 0:
+        click.echo("no new changes")
+
+
+@main.group()
 def sync():
     """Sync the local graph with the remote tracker."""
 

@@ -21,6 +21,12 @@ the audit trail of *what* changed.
 
 ### Added
 
+- Operations-room TUI (`vas tui`): algedonic strip with live pathology
+  findings, VSM instrument gauges (S1–S5 + S3*) for the selected recursion
+  level, live event feed, work board with level selector and status filter,
+  and a deviation-log screen on `d`. Laid out after Stafford Beer's Project
+  Cybersyn operations room; every readout traces to an existing module API
+  (issue #109).
 - Sphinx user manual under `manual/` (MyST Markdown), built with
   `just manual` into `manual/build/html/`: installation, quickstart, full
   CLI reference, configuration, concepts, TUI, MCP server status, and
@@ -40,6 +46,9 @@ the audit trail of *what* changed.
 
 ### Changed
 
+- The `vas tui` dashboard replaces the table-centric layout (sidebar +
+  summary + task table) with the operations-room layout; the detail popup
+  from #107 is unchanged (issue #109).
 - TUI: selecting a task opens its details in a modal popup (title, state,
   priority, version, id, body, full trace log; `escape` closes); the inline
   detail pane is removed from the main layout (issue #107).

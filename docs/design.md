@@ -93,6 +93,27 @@ System 5 is the engineer, not the tool. Work templates and acceptance
 criteria belong to the engineer. The system should propose and the
 engineer should decide.
 
+## Operations room
+
+The TUI is laid out as an operations room in Beer's sense (Project
+Cybersyn): an algedonic strip carries pain signals that bypass the
+hierarchy, instrument gauges show the five systems at the selected
+recursion level, a live feed shows the event log as telex, and the work
+board lists the level's units. The layout must show the feedback loop
+the room exists to close:
+
+```{.plantuml caption="The feedback loop the operations-room layout shows"}
+!include diagrams/opsroom-feedback-loop.plantuml
+```
+
+```{.plantuml caption="Operations-room wireframe (salt schematic)"}
+!include diagrams/opsroom-layout.plantuml
+```
+
+Every readout traces to an existing module API (`recursion.vsm_view`,
+`pathology.scan`, `events.read_events`); nothing on screen is invented,
+and the room proposes rather than decides.
+
 The research behind this design — Beer's own papers, the recursion
 theorem, requisite variety, and VSM applications to software — is
 detailed in [VSM Research](vsm-research.md).

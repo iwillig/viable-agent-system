@@ -4,14 +4,17 @@ created: 2026-12-12
 human_reviewed: false
 ---
 
-# TUI dashboard
+# TUI operations room
 
 ```console
 $ vas tui
 ```
 
 Opens a [Textual](https://textual.textualize.io/)-based terminal
-dashboard over the task graph.
+**operations room** over the task graph, laid out after Stafford Beer's
+Project Cybersyn: a place that receives, stores, and surfaces information
+for speedy decision-making, with pain signals that bypass the hierarchy
+and instruments instead of retrospective charts.
 
 ## Terminal requirement
 
@@ -32,35 +35,61 @@ unreadable stdin is a bug, not a feature (fixed in issue #98).
 
 ## Layout
 
-- **Sidebar** (left): the *Dashboard* heading plus a *Work templates* list.
-  (Sections for future views will appear here once they exist; there are no
-  inert labels.)
-- **Content** (right):
-  - a **summary** panel,
-  - the **task table** with columns *Title, State, Priority, Check* — sized
-    to fit an 80-column terminal without horizontal scrolling; long titles
-    are truncated in the row and shown in full in the detail popup.
+Top to bottom:
 
-Selecting a row opens a **detail popup** (modal): title, state, priority,
-OCC version, id, body, and the full trace log. Tall content scrolls inside
-the popup; `escape` closes it.
+- **Status bar** — the recursion level on screen (`level 1/2: <title>`),
+  the algedonic count, and the active work-board filter.
+- **Algedonic strip** — live pathology findings for the current level
+  (S2 overload, S4 starvation). Orange when anything deviates, dim
+  "all channels nominal" when clean. Pain signals are visible without
+  navigating anywhere.
+- **Three panels**:
+  - *VSM instruments* — one segmented gauge per system at the selected
+    level, from `recursion.vsm_view`: S1 units, S2 leases, S3 ready
+    queue, S3\* failed checks, S4 traces, S5 templates. Colour is
+    functional: cyan = readout, amber = secondary warning, orange =
+    alert.
+  - *Data feed* — the event log as telex, newest last: timestamp, event
+    type, record id. Failure and pathology events are orange.
+  - *Work board* — the current level's units (columns *Title, State,
+    Pri*), sized to fit without horizontal scrolling; long titles are
+    truncated in the row and shown in full in the detail popup.
+- **Footer** — the key bindings.
+
+Below roughly 100 columns the feed panel yields and the room splits in
+two, so the work board keeps its columns.
+
+Selecting a work-board row opens a **detail popup** (modal): title,
+state, priority, OCC version, id, body, and the full trace log. Tall
+content scrolls inside the popup; `escape` closes it.
 
 ## Keys
 
 | Key | Action |
 | --- | --- |
+| `d` | Open the deviation log (current algedonic findings) |
+| `f` | Cycle the work-board filter (all → todo → in progress → done) |
+| `l` | Cycle the recursion level the room looks at |
 | `r` | Refresh from the database |
 | `q` | Quit |
-| `escape` | Close the detail popup (while it is open) |
+| `escape` | Close the detail popup or deviation log |
 
-Selecting a row in the task table shows that task — with its trace — in the
-detail pane. The footer shows the available keys; the header shows a clock.
+The footer shows the available keys; the header shows a clock.
 
 ## Notes
 
 - The TUI reads the same resolved database as the CLI; use `--db`/`VAS_DB`
   considerations from {doc}`configuration` if you keep separate graphs.
-- The dashboard is read-mostly: mutate work through the CLI (or an agent
+- The room is read-mostly: mutate work through the CLI (or an agent
   over MCP) so every change lands in the event log.
-- The detail popup replaces the old inline detail pane (issue #107); the
-  main layout is just the summary and the task table.
+- Every readout traces to an existing module API — `recursion.vsm_view`
+  for the instruments, `pathology.scan` for the algedonic channel,
+  `events.read_events` for the feed. Nothing on screen is invented, and
+  escalation state over time is not stored yet: the deviation log shows
+  what deviates *now*.
+- The operations-room layout replaced the table-centric dashboard
+  (issue #109); the detail popup from #107 is unchanged.
+- Design sources: `docs/diagrams/opsroom-layout.plantuml`,
+  `docs/diagrams/opsroom-deviation-log.plantuml`, and
+  `docs/diagrams/opsroom-feedback-loop.plantuml`; the reasoning lives in
+  `docs/design.md` ("Operations room") and DEVELOPMENT_NOTES.md.

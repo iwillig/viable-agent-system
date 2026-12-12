@@ -1,0 +1,47 @@
+@startsalt
+skinparam backgroundColor #FEFEFE
+{+ VAS Opsroom — SoS vms_default
+ {. Tracker: github-issues | <b>&#9679;</b> 2 agents | level: SECTOR (3/4) | 14:32 }
+{-
+ [<b>Opsroom</b>|Deviation log|Settings]
+-}
+{
+{|
+ * VSM instruments
+ ^ S1 units 4/8 in progress
+ ^ S2 coord 1 conflict
+ ^ S3 control next #483
+ ^ S3* audit 1 pending
+ ^ S4 intel 2 traces today
+ ^ S5 policy 3 templates
+ .
+ --
+ * Algedonic channel
+ ^ S2 overload L2 27m
+ ^ check failed #482 L1 12m
+ --
+ * Work templates
+ ^ review loop
+ |
+ {| Data feed (telex) |
+  | 14:31 in&#160;&#160; #482 comment claude
+  | 14:28 chk&#160;&#160; #481 pass
+  | 14:22 algd #482 S2 overload
+  | 14:19 out&#160; #480 directive pi
+  | .. |
+ }
+ |
+ {/ <b>Work board (sector)</b>
+  .
+  {| Issue | State | System
+   | #482 Dashboard crashes | open | S1
+   | #483 PlantUML export | in prog | S1
+   | #481 storage schema | done | S3
+   | .. | .. | .. |
+  }
+  [x] reproduce | [ ] locate fault | [ ] write test
+ }
+}
+ {^ [F1] Help | [f] Filter | [l] Level | [d] Deviation log | [r] Refresh | [q] Quit }
+}
+@endsalt

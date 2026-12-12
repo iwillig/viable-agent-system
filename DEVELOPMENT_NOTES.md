@@ -133,6 +133,26 @@ convert `docs/`, we added a standalone Sphinx project at `manual/`
 the current truth: the server is transport-only, with no tools registered
 yet.
 
+### 2026-12-12 — Operations-room TUI after Beer's Cybersyn
+
+The dashboard was table-centric: a summary line and a task table. Research
+into how Stafford Beer designed the Project Cybersyn operations room — pain
+signals that bypass the hierarchy (algedonic displays), live instrument
+readouts instead of retrospective charts, panel layout with functional
+colour, a layout that shows the feedback loop — plus our own requisite-variety
+conclusion ("aggressive variety reduction in the UI") said the room should
+be organised around deviation and decision, not around rows. The maintainer
+approved rendered prototypes (a throwaway Textual mock and PlantUML salt
+wireframes) before any code changed; the mock, not the salt, carried the
+visual prototype because PlantUML 1.2026.10 renders salt grids stacked.
+
+Two design commitments came out of it: every readout must trace to an
+existing module API (`recursion.vsm_view`, `pathology.scan`,
+`events.read_events`) — no invented state, no acknowledge/escalation
+storage until it exists — and the room must degrade on narrow terminals
+(feed yields below ~100 columns) rather than wrap illegibly. The room
+proposes; the engineer decides (S5).
+
 ### Backfill note
 
 The idea log starts here. Earlier decisions live in the issue graph and the

@@ -430,6 +430,48 @@ def task_dep(task_id, depends_on, db_flag):
 
 
 @main.group()
+def sync():
+    """Sync the local graph with the remote tracker."""
+
+
+@sync.command("run")
+@click.option("--repo", default=None, help="owner/name (default: [github] repo in config).")
+@click.option("--db", "db_flag", default=None)
+def sync_run(repo, db_flag):
+    """Run one full sync pass (ingest new remote records, then per-record sync)."""
+    from . import github_adapter, paths, sync as sync_mod
+
+    repo = repo or paths.load_config().get("github", {}).get("repo")
+    if not repo:
+        raise click.UsageError(
+            "no remote configured: set [github] repo in the config file or pass --repo"
+        )
+    engine = _task_engine(db_flag)
+    client = github_adapter.GitHubClient(repo)
+    outcomes = sync_mod.sync_all(engine, client)
+    for outcome, count in sorted(outcomes.items()):
+        click.echo(f"{outcome}: {count}")
+
+
+@sync.command("status")
+@click.option("--db", "db_flag", default=None)
+def sync_status(db_flag):
+    """Summarize sync_state (offline; no remote calls)."""
+    from . import sync as sync_mod
+
+    engine = _task_engine(db_flag)
+    rows = sync_mod.all_sync_state(engine)
+    if not rows:
+        click.echo("(nothing projected)")
+        return
+    for row in rows:
+        click.echo(
+            f"{row['record_id']}  remote=#{row['remote_id']}  "
+            f"synced_v={row['last_synced_version']}  etag={row['last_remote_etag']}"
+        )
+
+
+@main.group()
 def config():
     """Inspect VAS configuration."""
 

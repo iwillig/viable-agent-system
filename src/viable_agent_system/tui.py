@@ -1,13 +1,14 @@
 """Textual operations room over the local graph (issue #109).
 
-Laid out after Stafford Beer's Project Cybersyn operations room: an
-algedonic strip for pain signals that bypass the hierarchy, VSM instrument
-gauges, a live event feed, and a work board for the current recursion
-level. The room exists for decision-making, not data entry: read-focused,
-with mutations left to the CLI and library (#48). Every readout traces to
-an existing module API — ``recursion.vsm_view`` for the instruments,
-``pathology.scan`` for the algedonic channel, ``events.read_events`` for
-the feed — so nothing on screen is invented.
+Laid out after Stafford Beer's Project Cybersyn operations room, but
+speaking plain language (issue #114): an alerts strip for pain signals,
+system-health gauges, a live activity feed, and a work board for the
+current level. The room exists for decision-making, not data entry:
+read-focused, with mutations left to the CLI and library (#48). Every
+readout traces to an existing module API — ``recursion.vsm_view`` for the
+gauges, ``pathology.scan`` for the alerts, ``events.read_events`` for the
+feed — so nothing on screen is invented. ``manual/tui.md`` carries the
+glossary mapping plain terms back to the VSM systems.
 """
 
 from __future__ import annotations
@@ -41,8 +42,14 @@ BAR_BG = "#1b1f23"
 #: Work-board filter cycle for the ``f`` key.
 _FILTERS: tuple[str | None, ...] = (None, "todo", "in_progress", "done")
 
+#: Plain-language labels for pathology finding kinds (#114).
+_ALERT_LABELS = {
+    "s2_overload": "too much work in progress",
+    "s4_starvation": "completed work without reflection",
+}
+
 #: Feed lines at or beyond this width would wrap the middle panel.
-_FEED_LIMIT = 34
+_FEED_LIMIT = 32
 
 
 class OpsRoomLayout(Horizontal):
@@ -106,8 +113,8 @@ class TaskDetailModal(ModalScreen[None]):
             yield Label("escape closes", id="modal-hint")
 
 
-class DeviationLogScreen(ModalScreen[None]):
-    """The algedonic channel: current pathology findings (#109).
+class AlertsScreen(ModalScreen[None]):
+    """The alerts screen: current pathology findings (#109, #114).
 
     Findings are recomputed on every refresh, so this view shows what is
     deviating *now*; escalation state over time is not stored yet.
@@ -115,15 +122,15 @@ class DeviationLogScreen(ModalScreen[None]):
 
     BINDINGS = [("escape", "dismiss", "Close")]
     CSS = """
-    DeviationLogScreen { align: center middle; }
-    #dev-panel {
+    AlertsScreen { align: center middle; }
+    #alerts-panel {
         width: 90%;
         height: 80%;
         border: round """ + ORANGE + """;
         padding: 1 2;
         background: $surface;
     }
-    #dev-hint { height: 1; color: $border; }
+    #alerts-hint { height: 1; color: $border; }
     """
 
     def __init__(self, findings: list[dict[str, Any]], **kwargs: Any) -> None:
@@ -131,16 +138,18 @@ class DeviationLogScreen(ModalScreen[None]):
         self._findings = findings
 
     def compose(self) -> ComposeResult:
-        with Vertical(id="dev-panel"):
-            yield Label("Deviation log — algedonic channel", id="dev-title")
-            yield VerticalScroll(Static(self._body(), id="dev-text"), id="dev-body")
-            yield Label("escape closes", id="dev-hint")
+        with Vertical(id="alerts-panel"):
+            yield Label("Alerts", id="alerts-title")
+            yield VerticalScroll(Static(self._body(), id="alerts-text"), id="alerts-body")
+            yield Label("escape closes", id="alerts-hint")
 
     def _body(self) -> str:
         if not self._findings:
-            return "all channels nominal"
+            return "no active alerts"
         return "\n\n".join(
-            f"{finding['severity'].upper()} {finding['kind']}: {finding['message']}"
+            f"{finding['severity'].upper()} · "
+            f"{_ALERT_LABELS.get(finding['kind'], finding['kind'])}"
+            f"\n  {finding['message']}"
             f"\n  tasks: {', '.join(finding['task_ids']) or '-'}"
             for finding in self._findings
         )
@@ -153,11 +162,11 @@ class DashboardApp(App[None]):
     CSS = f"""
     Screen {{ background: {BG}; }}
     #status-bar {{ height: 1; background: {BAR_BG}; color: {DIM}; padding: 0 1; }}
-    #algedonic {{ height: 3; border: round {ORANGE}; color: {ORANGE}; padding: 0 1; }}
-    #algedonic.nominal {{ border: round {PANEL}; color: {DIM}; }}
+    #alerts {{ height: 3; border: round {ORANGE}; color: {ORANGE}; padding: 0 1; }}
+    #alerts.nominal {{ border: round {PANEL}; color: {DIM}; }}
     #panels {{ height: 1fr; }}
-    #vsm {{ width: 27%; border: round {PANEL}; padding: 0 1; }}
-    #feedcol {{ width: 33%; border: round {PANEL}; padding: 0 1; }}
+    #vsm {{ width: 29%; border: round {PANEL}; padding: 0 1; }}
+    #feedcol {{ width: 31%; border: round {PANEL}; padding: 0 1; }}
     #boardcol {{ width: 40%; border: round {PANEL}; padding: 0 1; }}
     /* Below ~100 columns three panels cannot all stay legible: drop the
        feed and split the room in two so the work board keeps its columns. */
@@ -168,7 +177,7 @@ class DashboardApp(App[None]):
     #board-hint {{ height: 1; color: {DIM}; }}
     """
     BINDINGS = [
-        ("d", "deviations", "Deviations"),
+        ("d", "alerts", "Alerts"),
         ("f", "filter", "Filter"),
         ("l", "level", "Level"),
         ("r", "refresh", "Refresh"),
@@ -186,7 +195,7 @@ class DashboardApp(App[None]):
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
         yield Static(id="status-bar")
-        yield Static(id="algedonic")
+        yield Static(id="alerts")
         with OpsRoomLayout(id="panels"):
             with Vertical(id="vsm"):
                 yield Static(id="vsm-body")
@@ -265,8 +274,8 @@ class DashboardApp(App[None]):
         self._filter = _FILTERS[(index + 1) % len(_FILTERS)]
         self.refresh_dashboard()
 
-    def action_deviations(self) -> None:
-        self.push_screen(DeviationLogScreen(self._findings))
+    def action_alerts(self) -> None:
+        self.push_screen(AlertsScreen(self._findings))
 
     def _selectable_levels(self) -> list[str]:
         """The tasks that actually have children: the levels this room shows.
@@ -304,21 +313,21 @@ class DashboardApp(App[None]):
         else:
             scope = "top level"
         self.query_one("#status-bar", Static).update(
-            f"VAS OPSROOM  ·  {scope}"
-            f"  ·  {len(self._findings)} algedonic  ·  filter {self._filter or 'all'}"
+            f"VAS  ·  {scope}"
+            f"  ·  {len(self._findings)} alerts  ·  filter {self._filter or 'all'}"
         )
 
-        strip = self.query_one("#algedonic", Static)
+        strip = self.query_one("#alerts", Static)
         if self._findings:
             strip.update(
-                "⚠ ALGEDONIC  "
+                "⚠ ALERTS  "
                 + "  ·  ".join(
                     _truncate(finding["message"], 48) for finding in self._findings
                 )
             )
             strip.remove_class("nominal")
         else:
-            strip.update("✓ all channels nominal")
+            strip.update("✓ no active alerts")
             strip.add_class("nominal")
 
         self.query_one("#vsm-body", Static).update(self._gauge_markup(view))
@@ -409,30 +418,33 @@ class DashboardApp(App[None]):
     def _gauge_markup(self, view: dict[str, Any] | None) -> str:
         g = self._gauges(view)
         kinds = {finding["kind"] for finding in self._findings}
-        lines = [f"[{DIM}]VSM INSTRUMENTS[/]"]
+        lines = [f"[{DIM}]SYSTEM HEALTH[/]"]
+        # Plain labels without VSM tags: the manual glossary maps each
+        # row to its system (#114). Value before the bar; a wrapped gauge
+        # line reads worse than a bar at the end.
         lines.append(
-            f"[{CYAN}]S1 units {_bar(g['in_progress'], g['units'])}"
-            f" {g['in_progress']}/{g['units']}[/]"
+            f"[{CYAN}]work in progress {g['in_progress']}/{g['units']}"
+            f" {_bar(g['in_progress'], g['units'])}[/]"
         )
         s2 = ORANGE if "s2_overload" in kinds else CYAN
-        lines.append(f"[{s2}]S2 coord {_bar(g['leases'], 6)} {g['leases']} leases[/]")
+        lines.append(f"[{s2}]coordination {g['leases']} {_bar(g['leases'], 6)}[/]")
         lines.append(
-            f"[{CYAN}]S3 ctrl  {_bar(g['ready'], g['queue'])}"
-            f" {g['ready']} ready[/]"
+            f"[{CYAN}]ready queue {g['ready']}"
+            f" {_bar(g['ready'], g['queue'])}[/]"
         )
         s3a = ORANGE if g["failed"] else CYAN
         lines.append(
-            f"[{s3a}]S3* audt  {_bar(g['failed'], g['checks'])}"
-            f" {g['failed']} failed[/]"
+            f"[{s3a}]failed checks {g['failed']}"
+            f" {_bar(g['failed'], g['checks'])}[/]"
         )
         s4 = AMBER if "s4_starvation" in kinds else CYAN
-        lines.append(f"[{s4}]S4 intel {_bar(g['traces'], 6)} {g['traces']} traces[/]")
-        lines.append(f"[{CYAN}]S5 policy {_bar(g['templates'], 6)} {g['templates']} tmpl[/]")
+        lines.append(f"[{s4}]traces {g['traces']} {_bar(g['traces'], 6)}[/]")
+        lines.append(f"[{CYAN}]templates {g['templates']} {_bar(g['templates'], 6)}[/]")
         return "\n".join(lines)
 
     def _feed_markup(self) -> str:
         events = eventlog.read_events(self.engine)[-10:]
-        lines = [f"[{DIM}]DATA FEED (telex, live)[/]"]
+        lines = [f"[{DIM}]ACTIVITY FEED (live)[/]"]
         if not events:
             lines.append(f"[{DIM}](no events yet)[/]")
         for event in events:
@@ -464,9 +476,9 @@ class DashboardApp(App[None]):
 
 
 def _bar(value: float, capacity: float) -> str:
-    """A six-cell segmented gauge; capacity 0 renders empty."""
-    filled = 0 if capacity <= 0 else max(0, min(6, round(6 * value / capacity)))
-    return "[" + "█" * filled + "░" * (6 - filled) + "]"
+    """A four-cell segmented gauge; capacity 0 renders empty."""
+    filled = 0 if capacity <= 0 else max(0, min(4, round(4 * value / capacity)))
+    return "[" + "█" * filled + "░" * (4 - filled) + "]"
 
 
 def _truncate(text: str, limit: int = 30) -> str:

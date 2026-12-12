@@ -8,7 +8,7 @@ from textual.widgets import DataTable, Static
 
 from viable_agent_system import db, tasks, traces
 from viable_agent_system.cli import main
-from viable_agent_system.tui import DashboardApp, DeviationLogScreen, TaskDetailModal
+from viable_agent_system.tui import AlertsScreen, DashboardApp, TaskDetailModal
 
 
 def _run(coro):
@@ -44,21 +44,21 @@ def test_opsroom_renders_regions(tmp_path):
         async with app.run_test(size=(120, 30)) as pilot:
             await pilot.pause()
             assert app.query_one("#status-bar")
-            assert app.query_one("#algedonic")
+            assert app.query_one("#alerts")
             gauges = app.query_one("#vsm-body", Static)
-            assert "S1 units" in str(gauges.content)
-            assert "S5 policy" in str(gauges.content)
-            assert "DATA FEED" in str(app.query_one("#feed-body", Static).content)
+            assert "work in progress" in str(gauges.content)
+            assert "templates" in str(gauges.content)
+            assert "ACTIVITY FEED" in str(app.query_one("#feed-body", Static).content)
             assert "WORK BOARD" in str(app.query_one("#board-title", Static).content)
-            # A clean graph: the algedonic channel is nominal, not orange.
-            strip = app.query_one("#algedonic", Static)
-            assert "nominal" in str(strip.content)
+            # A clean graph: the alerts strip is nominal, not orange.
+            strip = app.query_one("#alerts", Static)
+            assert "no active alerts" in str(strip.content)
             assert "nominal" in strip.classes
 
     _run(exercise())
 
 
-def test_algedonic_strip_reports_overload(tmp_path):
+def test_alerts_strip_reports_overload(tmp_path):
     """Pain signals bypass the hierarchy: findings surface without navigation."""
     runner = CliRunner(catch_exceptions=False)
     engine, level = _overloaded(runner, tmp_path)
@@ -67,14 +67,14 @@ def test_algedonic_strip_reports_overload(tmp_path):
         app = DashboardApp(engine)
         async with app.run_test() as pilot:
             await pilot.pause()
-            strip = app.query_one("#algedonic", Static)
+            strip = app.query_one("#alerts", Static)
             assert "4 tasks are in progress" in str(strip.content)
             assert "nominal" not in strip.classes
 
     _run(exercise())
 
 
-def test_deviation_log_screen_lists_findings(tmp_path):
+def test_alerts_screen_lists_findings(tmp_path):
     runner = CliRunner(catch_exceptions=False)
     engine, _level = _overloaded(runner, tmp_path)
 
@@ -84,18 +84,19 @@ def test_deviation_log_screen_lists_findings(tmp_path):
             await pilot.press("d")
             await pilot.pause()
             screen = app.screen
-            assert isinstance(screen, DeviationLogScreen)
-            body = str(screen.query_one("#dev-text", Static).content)
-            assert "HIGH s2_overload: 4 tasks are in progress" in body
+            assert isinstance(screen, AlertsScreen)
+            body = str(screen.query_one("#alerts-text", Static).content)
+            assert "too much work in progress" in body
+            assert "4 tasks are in progress" in body
             assert "tasks: " in body
             await pilot.press("escape")
             await pilot.pause()
-            assert not isinstance(app.screen, DeviationLogScreen)
+            assert not isinstance(app.screen, AlertsScreen)
 
     _run(exercise())
 
 
-def test_deviation_log_screen_is_nominal_when_clean(tmp_path):
+def test_alerts_screen_is_clear_when_clean(tmp_path):
     runner = CliRunner(catch_exceptions=False)
     engine = _engine(runner, tmp_path)
 
@@ -104,8 +105,8 @@ def test_deviation_log_screen_is_nominal_when_clean(tmp_path):
         async with app.run_test() as pilot:
             await pilot.press("d")
             await pilot.pause()
-            body = str(app.screen.query_one("#dev-text", Static).content)
-            assert "all channels nominal" in body
+            body = str(app.screen.query_one("#alerts-text", Static).content)
+            assert "no active alerts" in body
 
     _run(exercise())
 

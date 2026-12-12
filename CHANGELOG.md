@@ -46,6 +46,10 @@ the audit trail of *what* changed.
 
 ### Changed
 
+- TUI and manual speak plain language: alerts strip and alerts screen
+  (`d`) instead of "algedonic"/"deviation log", activity feed instead of
+  "telex", system-health gauges with (S1)–(S5) tags instead of bare VSM
+  codes; a glossary maps plain terms back to the VSM systems (issue #114).
 - The `vas tui` dashboard replaces the table-centric layout (sidebar +
   summary + task table) with the operations-room layout; the detail popup
   from #107 is unchanged (issue #109).

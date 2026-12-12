@@ -16,7 +16,7 @@ import anyio
 from mcp.server import MCPServer
 
 from . import __version__
-from . import db, events, lessons, pathology, recursion, schema_view, tasks
+from . import db, events, lessons, pathology, recursion, schema_view, tasks, traces
 from .paths import resolve
 
 server = MCPServer(
@@ -88,6 +88,68 @@ def vas_schema() -> dict[str, Any]:
 @server.tool(name="vas_lessons", description="Recorded lessons with confidence scores.")
 def vas_lessons(active_only: bool = True) -> dict[str, Any]:
     return {"lessons": lessons.list_lessons(_engine(), active_only=active_only)}
+
+
+@server.tool(name="vas_task_add", description="Create a task; writer defaults to 'mcp'.")
+def vas_task_add(
+    title: str,
+    body: str | None = None,
+    priority: int = 2,
+    parent_id: str | None = None,
+    writer: str = "mcp",
+) -> dict[str, Any]:
+    if not title.strip():
+        raise ValueError("title must not be empty")
+    task = tasks.add_task(
+        _engine(), title, body=body, priority=priority, parent_id=parent_id, writer=writer
+    )
+    return {"task": task}
+
+
+@server.tool(name="vas_task_update", description="Update task fields (title/body/status/priority).")
+def vas_task_update(
+    task_id: str,
+    title: str | None = None,
+    body: str | None = None,
+    status: str | None = None,
+    priority: int | None = None,
+    writer: str = "mcp",
+) -> dict[str, Any]:
+    fields = {
+        name: value
+        for name, value in (
+            ("title", title),
+            ("body", body),
+            ("status", status),
+            ("priority", priority),
+        )
+        if value is not None
+    }
+    if not fields:
+        raise ValueError("nothing to update")
+    return {"task": tasks.update_task(_engine(), task_id, writer=writer, **fields)}
+
+
+@server.tool(name="vas_task_claim", description="Claim a lease and move the task to in_progress.")
+def vas_task_claim(task_id: str, owner: str) -> dict[str, Any]:
+    return {"task": tasks.claim_task(_engine(), task_id, owner=owner)}
+
+
+@server.tool(name="vas_task_release", description="Release a lease held by owner.")
+def vas_task_release(task_id: str, owner: str) -> dict[str, Any]:
+    if not tasks.release_task(_engine(), task_id, owner=owner):
+        raise ValueError(f"no live lease on {task_id} held by {owner}")
+    return {"released": True}
+
+
+@server.tool(name="vas_task_complete", description="Complete a task; gated on a recorded passing check.")
+def vas_task_complete(task_id: str, writer: str = "mcp") -> dict[str, Any]:
+    return {"task": tasks.complete_task(_engine(), task_id, writer=writer)}
+
+
+@server.tool(name="vas_trace_add", description="Record a trace entry on a task.")
+def vas_trace_add(task_id: str, trace_type: str, content: str) -> dict[str, Any]:
+    return {"trace": traces.add_trace(_engine(), task_id, trace_type, content)}
 
 
 async def serve():

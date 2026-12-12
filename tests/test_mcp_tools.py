@@ -16,7 +16,7 @@ from typing import Any
 
 from click.testing import CliRunner
 
-from viable_agent_system import db, mcp_server, tasks
+from viable_agent_system import db, events, mcp_server, tasks, traces
 from viable_agent_system.cli import main
 
 INITIALIZE = {
@@ -188,3 +188,91 @@ def test_tools_reject_invalid_arguments(monkeypatch, tmp_path):
         except ValueError:
             continue
         raise AssertionError(f"{getattr(fn, '__name__', fn)} accepted {args}")
+
+MUTATION_TOOLS = {
+    "vas_task_add",
+    "vas_task_update",
+    "vas_task_claim",
+    "vas_task_release",
+    "vas_task_complete",
+    "vas_trace_add",
+}
+
+
+def test_tools_list_advertises_mutation_surface(tmp_path):
+    path, _task = _seed(tmp_path)
+    responses = _stdio_session(
+        path,
+        [
+            json.dumps(INITIALIZE),
+            json.dumps(INITIALIZED),
+            json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+        ],
+    )
+    listing = next(r for r in responses if r.get("id") == 2)
+    names = {tool["name"] for tool in listing["result"]["tools"]}
+    assert MUTATION_TOOLS <= names
+
+
+def test_task_add_records_mcp_writer(monkeypatch, tmp_path):
+    path, _task = _seed(tmp_path)
+    monkeypatch.setenv("VAS_DB", str(path))
+    task = mcp_server.vas_task_add("MCP-created", priority=1)["task"]
+    assert task["status"] == "todo"
+    rows = events.read_events(db.make_engine(path), record_id=task["id"])
+    created = [row for row in rows if row["type"] == "task.created"]
+    assert created, "no task.created event"
+    assert created[0]["writer"] == "mcp"
+
+
+def test_claim_release_complete_cycle(monkeypatch, tmp_path):
+    path, _task = _seed(tmp_path)
+    monkeypatch.setenv("VAS_DB", str(path))
+    task = mcp_server.vas_task_add("cycle")["task"]
+    claimed = mcp_server.vas_task_claim(task["id"], owner="agent")
+    assert claimed["task"]["status"] == "in_progress"
+    assert mcp_server.vas_task_release(task["id"], owner="agent") == {"released": True}
+    done = mcp_server.vas_task_complete(task["id"])
+    assert done["task"]["status"] == "done"
+    try:
+        mcp_server.vas_task_release(task["id"], owner="agent")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("releasing a finished task should raise")
+
+
+def test_trace_add_and_validation(monkeypatch, tmp_path):
+    path, _task = _seed(tmp_path)
+    monkeypatch.setenv("VAS_DB", str(path))
+    task = mcp_server.vas_task_add("traced")["task"]
+    mcp_server.vas_trace_add(task["id"], "thought", "checking in")
+    assert len(traces.list_traces(db.make_engine(path), task["id"])) == 1
+    for bad in (
+        lambda: mcp_server.vas_task_add("   "),
+        lambda: mcp_server.vas_task_update(task["id"]),
+    ):
+        try:
+            bad()
+        except ValueError:
+            continue
+        raise AssertionError("invalid mutation accepted")
+
+
+def test_task_add_over_the_wire(tmp_path):
+    path, _task = _seed(tmp_path)
+    responses = _stdio_session(
+        path,
+        [
+            json.dumps(INITIALIZE),
+            json.dumps(INITIALIZED),
+            json.dumps(
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                 "params": {"name": "vas_task_add", "arguments": {"title": "wire-created"}}}
+            ),
+        ],
+    )
+    called = next(r for r in responses if r.get("id") == 2)
+    assert called["result"].get("isError") is not True
+    rows = tasks.list_tasks(db.make_engine(path))
+    assert any(row["title"] == "wire-created" for row in rows)

@@ -430,6 +430,26 @@ def task_dep(task_id, depends_on, db_flag):
 
 
 @main.group()
+def pathology():
+    """Inspect VSM pathology views."""
+
+
+@pathology.command("scan")
+@click.option("--db", "db_flag", default=None)
+def pathology_scan(db_flag):
+    """Show current overload/starvation findings without emitting an alert."""
+    from . import pathology as pathology_mod
+
+    engine = _task_engine(db_flag)
+    findings = pathology_mod.scan(engine)
+    if not findings:
+        click.echo("(no pathologies)")
+        return
+    for finding in findings:
+        click.echo(f"[{finding.severity}] {finding.kind}: {finding.message}")
+
+
+@main.group()
 def sync():
     """Sync the local graph with the remote tracker."""
 

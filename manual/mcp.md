@@ -13,12 +13,45 @@ $ vas mcp
 Runs the [Model Context Protocol](https://modelcontextprotocol.io/) server
 over **stdio**: newline-delimited JSON-RPC 2.0 on stdin/stdout.
 
-## Current state: transport only
+## Tools
 
-The server completes the MCP lifecycle (`initialize`, capability
-negotiation) but **registers no tools yet**. It exists so agents can speak
-MCP to VAS today, with tool surfaces (task queue, traces, sync) landing in
-follow-up work. Do not be surprised when `tools/list` comes back empty.
+The server exposes thirteen tools. Read tools mirror what the TUI and CLI
+show; write tools stamp `writer = "mcp"` into the event log unless the
+caller overrides it, so agent-authored changes stay attributable.
+
+### Read tools
+
+| Tool | Arguments | Returns |
+| --- | --- | --- |
+| `vas_task_list` | `status?`, `limit?` | the task queue, optionally filtered |
+| `vas_task_get` | `task_id` | one task |
+| `vas_events_tail` | `limit` (default 10) | newest events from the hash-chained log |
+| `vas_alerts` | — | active pathology findings (S2 overload, S4 starvation) |
+| `vas_health` | `level_id?` | VSM health gauges for a recursion level |
+| `vas_schema` | — | every table reflected from the live database, with row counts |
+| `vas_lessons` | `active_only` (default true) | recorded lessons with confidence scores |
+
+### Write tools
+
+| Tool | Arguments | Notes |
+| --- | --- | --- |
+| `vas_task_add` | `title`, `body?`, `priority?`, `parent_id?`, `writer?` | creates a task (`todo`) |
+| `vas_task_update` | `task_id` plus any of `title`, `body`, `status`, `priority`, `writer?` | at least one field required |
+| `vas_task_claim` | `task_id`, `owner` | takes the lease, moves to `in_progress` |
+| `vas_task_release` | `task_id`, `owner` | releases a lease held by `owner` |
+| `vas_task_complete` | `task_id`, `writer?` | gated on a recorded passing check |
+| `vas_trace_add` | `task_id`, `trace_type`, `content` | ReAct/Reflexion trace entry |
+
+Sync is deliberately not exposed: the GitHub token used by `vas sync` is
+read-only, and pushing the local graph to a remote tracker is a human
+decision (see the configuration page).
+
+### Failure behaviour
+
+Bad arguments, unknown tasks, lease conflicts with a live holder, and
+failing check gates come back as MCP **tool errors** (`isError` results
+with a message), not crashes. stdout carries only JSON-RPC; diagnostics
+belong on stderr or in the event log.
 
 ## Talking to it
 
@@ -30,7 +63,7 @@ server answers nothing until the client confirms initialization with
 $ printf '%s\n%s\n%s\n' \
   '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"demo","version":"0"}}}' \
   '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
-  '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"vas_task_list","arguments":{}}}' \
   | vas mcp
 ```
 
@@ -55,4 +88,5 @@ e.g. (illustrative — adapt to your client's config format):
 ```
 
 The example above is illustrative and unverified against a specific client;
-the contract itself is plain MCP over stdio.
+the contract itself is plain MCP over stdio. The child inherits `VAS_DB` from its environment, so point clients at
+the database you want them to see.

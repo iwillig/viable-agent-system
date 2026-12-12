@@ -11,10 +11,20 @@ import time
 import pytest
 from click.testing import CliRunner
 from sqlalchemy import text
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy.exc import IntegrityError
 
 from viable_agent_system import db
 from viable_agent_system.cli import main
+
+def bundled_head():
+    cfg = Config()
+    cfg.set_main_option("script_location", str(db.MIGRATIONS_DIR))
+    head = ScriptDirectory.from_config(cfg).get_current_head()
+    assert head is not None
+    return head
+
 
 EXPECTED_TABLES = {
     "tasks",
@@ -42,7 +52,7 @@ def init_db(runner, tmp_path):
     db_path = tmp_path / "graph.db"
     result = runner.invoke(main, ["init", "--db", str(db_path)])
     assert result.exit_code == 0, result.output
-    assert "schema 0002" in result.output
+    assert f"schema {bundled_head()}" in result.output
     return db.make_engine(db_path), db_path
 
 
@@ -85,11 +95,11 @@ def test_init_is_idempotent(runner, init_db):
     _, db_path = init_db
     again = runner.invoke(main, ["init", "--db", str(db_path)])
     assert again.exit_code == 0, again.output
-    assert "schema 0002" in again.output
+    assert f"schema {bundled_head()}" in again.output
 
 
 def test_second_migration_version_applies_cleanly(init_db):
-    """0002 is the second revision; a DB stamped at 0001 upgrades to it."""
+    """A database stamped at 0001 upgrades through all current revisions."""
     engine, db_path = init_db
     # Simulate a database left at the baseline by an older release.
     with engine.begin() as conn:
@@ -98,7 +108,7 @@ def test_second_migration_version_applies_cleanly(init_db):
         conn.execute(text("DELETE FROM alembic_version"))
         conn.execute(text("INSERT INTO alembic_version(version_num) VALUES ('0001')"))
     version = db.ensure_migrated(engine)
-    assert version == "0002"
+    assert version == bundled_head()
     assert EXPECTED_TABLES <= _table_names(engine)
 
 

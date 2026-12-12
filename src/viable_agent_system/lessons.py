@@ -9,6 +9,7 @@ Every accepted mutation emits an audit event.
 from __future__ import annotations
 
 import json
+import math
 import time
 from typing import Any
 
@@ -49,8 +50,9 @@ def add_lesson(
                 raise KeyError(f"task {source_task_id!r} not found")
         conn.execute(
             text(
-                "INSERT INTO lessons(id, content, confidence, status, source_task_id, tags, created_at, updated_at) "
-                "VALUES (:id, :content, :confidence, 'active', :task, :tags, :now, :now)"
+                "INSERT INTO lessons(id, content, confidence, status, source_task_id, tags, "
+                "created_at, updated_at, reinforced_at) "
+                "VALUES (:id, :content, :confidence, 'active', :task, :tags, :now, :now, :now)"
             ),
             {
                 "id": lesson_id,
@@ -78,7 +80,7 @@ def get_lesson(engine: Engine, lesson_id: str) -> dict[str, Any] | None:
     with engine.connect() as conn:
         row = conn.execute(
             text(
-                "SELECT id, content, confidence, status, source_task_id, tags, created_at, updated_at "
+                "SELECT id, content, confidence, status, source_task_id, tags, created_at, updated_at, reinforced_at "
                 "FROM lessons WHERE id = :id"
             ),
             {"id": lesson_id},
@@ -101,7 +103,7 @@ def list_lessons(
     if task_id is not None:
         clauses.append("(source_task_id IS NULL OR source_task_id = :task_id)")
         params["task_id"] = task_id
-    sql = "SELECT id, content, confidence, status, source_task_id, tags, created_at, updated_at FROM lessons"
+    sql = "SELECT id, content, confidence, status, source_task_id, tags, created_at, updated_at, reinforced_at FROM lessons"
     if clauses:
         sql += " WHERE " + " AND ".join(clauses)
     sql += " ORDER BY confidence DESC, created_at ASC, id ASC"
@@ -126,7 +128,7 @@ def update_confidence(
     with engine.begin() as conn:
         result = conn.execute(
             text(
-                "UPDATE lessons SET confidence = :confidence, updated_at = :now "
+                "UPDATE lessons SET confidence = :confidence, updated_at = :now, reinforced_at = :now "
                 "WHERE id = :id"
             ),
             {"confidence": confidence, "now": now, "id": lesson_id},
@@ -144,6 +146,104 @@ def update_confidence(
     result = get_lesson(engine, lesson_id)
     assert result is not None
     return result
+
+
+def reinforce_lesson(
+    engine: Engine,
+    lesson_id: str,
+    *,
+    amount: float = 0.1,
+    writer: str = "cli",
+    now: float | None = None,
+) -> dict[str, Any]:
+    """Raise confidence and reset the decay anchor.
+
+    Reinforcement is bounded at 1.0 and records the old/new scores so the
+    event log explains why a lesson became more influential.
+    """
+    if amount <= 0:
+        raise ValueError("reinforcement amount must be positive")
+    current = get_lesson(engine, lesson_id)
+    if current is None:
+        raise KeyError(f"lesson {lesson_id!r} not found")
+    timestamp = time.time() if now is None else now
+    updated_confidence = min(1.0, current["confidence"] + amount)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE lessons SET confidence = :confidence, updated_at = :now, reinforced_at = :now "
+                "WHERE id = :id"
+            ),
+            {"confidence": updated_confidence, "now": timestamp, "id": lesson_id},
+        )
+    events.append_event(
+        engine,
+        "lesson.reinforced",
+        record_type="lesson",
+        record_id=lesson_id,
+        payload={
+            "previous_confidence": current["confidence"],
+            "confidence": updated_confidence,
+            "amount": amount,
+        },
+        writer=writer,
+    )
+    result = get_lesson(engine, lesson_id)
+    assert result is not None
+    return result
+
+
+def apply_decay(
+    engine: Engine,
+    *,
+    decay_rate: float = 0.1,
+    now: float | None = None,
+    writer: str = "system",
+) -> int:
+    """Apply ``confidence * exp(-rate * elapsed_days)`` to active lessons.
+
+    Decay advances the anchor to the scheduler timestamp after applying one
+    interval. This makes repeated runs at the same clock idempotent while
+    preserving the intended interval-by-interval Ebbinghaus approximation;
+    reinforcement resets the anchor explicitly. Returns the number of
+    lessons whose confidence changed. A rate of zero is rejected to avoid
+    silently claiming that decay ran while changing nothing.
+    """
+    if decay_rate <= 0:
+        raise ValueError("decay_rate must be positive")
+    timestamp = time.time() if now is None else now
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT id, confidence, created_at, reinforced_at FROM lessons "
+                "WHERE status = 'active'"
+            )
+        ).mappings().all()
+    changed = 0
+    for row in rows:
+        anchor = row["reinforced_at"] or row["created_at"]
+        elapsed_days = max(0.0, (timestamp - anchor) / 86400.0)
+        target = row["confidence"] * math.exp(-decay_rate * elapsed_days)
+        if target >= row["confidence"] - 1e-12:
+            continue
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "UPDATE lessons SET confidence = :confidence, updated_at = :now, "
+                    "reinforced_at = :now WHERE id = :id"
+                ),
+                {"confidence": target, "now": timestamp, "id": row["id"]},
+            )
+        events.append_event(
+            engine,
+            "lesson.decayed",
+            record_type="lesson",
+            record_id=row["id"],
+            payload={"previous_confidence": row["confidence"], "confidence": target},
+            writer=writer,
+        )
+        changed += 1
+    return changed
 
 
 def retire_lesson(engine: Engine, lesson_id: str, *, writer: str = "cli") -> None:

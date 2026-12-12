@@ -78,6 +78,16 @@ For example, in an MCP client configuration:
 }
 ```
 
+### Codebase analysis with symbolic-tools
+
+This checkout also provides a project MCP configuration for the sibling
+[`symbolic-tools`](https://github.com/iwillig/symbolic-tools) codebase
+analysis server. Build/install symbolic-tools separately, then put its
+`symbolic` executable on `PATH` and load this repository's `.mcp.json` in
+your MCP client. Alternatively set `SYMBOLIC_BIN` to the release executable.
+The project scan scope and Python-analysis caveats are documented in
+[Configuration](docs/configuration.md#codebase-analysis-with-symbolic-tools).
+
 ## Documentation build
 
 The docs are built with pandoc, the same way as the

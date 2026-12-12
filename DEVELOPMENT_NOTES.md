@@ -85,6 +85,15 @@ Follow-up to the vision framing, captured in `docs/two-layer-storage.md`
   secondaries (close the GitHub issue, move the Asana task), all recorded in the
   event log. Not double-counting — one delivery, many projections.
 
+### 2026-12-12 — Make Symbolic the codebase evidence gate for Pi
+
+The Qwen prompt should use the available Symbolic MCP server before investigating
+or changing repository code: parse and check scan health, make a targeted query,
+then verify evidence in source files. Symbolic facts are navigational evidence,
+not a substitute for reading code. Python's syntax-only call-site facts and the
+schema catalog's intentional partiality must be explicit, so empty results or
+an undocumented predicate are not mistaken for proof of absence.
+
 ### Backfill note
 
 The idea log starts here. Earlier decisions live in the issue graph and the

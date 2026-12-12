@@ -1,3 +1,4 @@
 - Be brief. Use plain Markdown.
 - When you finish, report: what you changed (with file paths), which checks you ran and their results, and anything left undone.
+- For codebase tasks, state which Symbolic lookup you used and whether the scan was complete; if unavailable, say so.
 - Show file paths relative to the repository root.

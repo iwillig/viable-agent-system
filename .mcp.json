@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "symbolic": {
+      "type": "stdio",
+      "command": "bin/symbolic-mcp",
+      "args": [],
+      "env": {}
+    }
+  }
+}

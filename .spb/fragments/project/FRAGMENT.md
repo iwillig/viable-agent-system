@@ -10,7 +10,7 @@
 
   ```yaml
   ---
-  agent: tau ({{{model_name}}})
+  agent: pi ({{{model_name}}})
   created: YYYY-MM-DD
   human_reviewed: false
   ---

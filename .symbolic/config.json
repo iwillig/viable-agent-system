@@ -1,0 +1,4 @@
+{
+  "paths": ["src", "tests", "docs"],
+  "database": ".symbolic/facts.dets"
+}

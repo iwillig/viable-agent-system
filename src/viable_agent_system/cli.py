@@ -539,6 +539,27 @@ def recursion_view(task_id, db_flag):
     )
 
 
+@recursion.command("run")
+@click.argument("level_id")
+@click.option("--owner", required=True)
+@click.option("--no-claim", is_flag=True)
+@click.option("--db", "db_flag", default=None)
+def recursion_run(level_id, owner, no_claim, db_flag):
+    """Select and optionally claim the next unit under a level root."""
+    from . import recursion as recursion_mod
+
+    engine = _task_engine(db_flag)
+    try:
+        task = recursion_mod.run_level(engine, level_id, owner=owner, claim=not no_claim)
+    except (recursion_mod.LevelNotFoundError, recursion_mod.LevelScopeChangedError,
+            ValueError) as exc:
+        raise click.UsageError(str(exc)) from exc
+    if task is None:
+        click.echo("no eligible work")
+    else:
+        click.echo(_format_task(task))
+
+
 @recursion.command("verify")
 @click.option("--db", "db_flag", default=None)
 def recursion_verify(db_flag):

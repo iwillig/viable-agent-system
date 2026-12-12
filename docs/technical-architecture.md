@@ -25,8 +25,12 @@ S1 direct children; S2 dependencies originating in the subtree and its
 active leases; S3 direct children ready to work, excluding unresolved
 dependencies anywhere in the graph and active leases; S3\* recorded checks
 and audit events in the subtree; S4 subtree traces and lessons; and S5
-check gates and templates of direct children. `vas recursion view` shows
-summary counts. `vas recursion verify` checks for missing parent links and
+check gates and templates of direct children. `run_level` schedules an
+eligible direct child through the shared task API; `vas recursion run
+LEVEL --owner OWNER` optionally claims it (`--no-claim` only previews).
+Lesson selection supports an explicit source-task subtree, and pathology
+scans accept an explicit scope without changing the global default.
+`vas recursion view` shows summary counts. `vas recursion verify` checks for missing parent links and
 cycles. Neither the projections nor that structural check establish that
 a level is viable or prove VSM homomorphism. Readiness is a snapshot, not
 an atomic claim; use the task coordination API to claim work.

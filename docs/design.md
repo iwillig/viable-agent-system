@@ -47,6 +47,27 @@ full VSM at each level, not just at the organization level.
 !include diagrams/vsm-systems.plantuml
 ```
 
+### Operational recursion in the local implementation
+
+A task with children denotes a level; its direct children are its S1
+units. A unit that itself has children is also a level. `run_level`
+selects and optionally claims an eligible direct unit through the shared
+task API. The engineer level can claim an organizational unit as work;
+the nested unit level schedules its own child. Dependencies may cross
+levels and still block readiness. Leases are per task, not inherited by
+descendants. `within_level` lesson selection covers the source-task
+subtree; the global and single-task list APIs retain their existing
+semantics. Pathology scans accept an optional explicit level scope while
+the existing global scan remains available.
+
+These operations demonstrate level-scoped behavior, not proof of VSM
+viability or complete homomorphism. S3 remains an observational queue
+projection; S3\* audits recorded evidence at completion; S4 selects and
+reinforces recorded lessons; S5 exposes the engineer's templates and
+check gates but does not delegate policy authority to an agent. Remote
+policy execution and cross-engineer policy distribution are not implied.
+No security boundary is created by a task-parent scope.
+
 ## System 3\*
 
 Whether VAS needs an explicit audit function is an open question. The

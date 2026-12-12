@@ -7,7 +7,7 @@ __pycache__/
 .hypothesis/
 
 /.spb/build/
-
+/.env
 # symbolic-tools fact database, sidecars, and incremental parse cache
 /.symbolic/facts.dets*
 /.symbolic/*.files_cache

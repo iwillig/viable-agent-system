@@ -10,6 +10,7 @@ sections:
   - vision.md
   - planning.md
   - technical-architecture.md
+  - symbolic-systems-contract.md
   - configuration.md
   - keybinding-research.md
   - vsm-research.md

@@ -45,6 +45,26 @@ def mcp():
     serve()
 
 
+@main.group()
+def contract():
+    """Export versioned data for external consumers."""
+
+
+@contract.command("snapshot")
+@click.option("--db", "db_flag", default=None)
+def contract_snapshot(db_flag: str | None):
+    """Write a versioned JSON task-graph snapshot to stdout."""
+    import json
+
+    from . import contract as contract_mod
+
+    engine = _task_engine(db_flag)
+    try:
+        click.echo(json.dumps(contract_mod.graph_snapshot(engine), ensure_ascii=False))
+    finally:
+        engine.dispose()
+
+
 @main.command("tui")
 @click.option("--db", "db_flag", default=None)
 def tui_cmd(db_flag: str | None):

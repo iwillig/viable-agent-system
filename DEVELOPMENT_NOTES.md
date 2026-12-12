@@ -122,6 +122,17 @@ coordination begins. Connection setup now retries only SQLite busy/locked
 codes within a bounded five-second window, then restores the normal
 `busy_timeout`; unrelated database errors still fail immediately.
 
+### 2026-12-12 — User manual: Sphinx + MyST Markdown under `manual/`
+
+The pandoc `docs/` tree is the design documentation; a user manual wants
+different machinery — cross-references, search, per-page URLs. Rather than
+convert `docs/`, we added a standalone Sphinx project at `manual/`
+(MyST Markdown, matching the repo's Markdown convention), built with
+`just manual`. The manual is the user-facing surface and links into
+`docs/` for design depth instead of duplicating it. Its MCP page states
+the current truth: the server is transport-only, with no tools registered
+yet.
+
 ### Backfill note
 
 The idea log starts here. Earlier decisions live in the issue graph and the

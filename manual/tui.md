@@ -1,0 +1,58 @@
+---
+agent: pi (qwen4-35b-a3b-ud-q4)
+created: 2026-12-12
+human_reviewed: false
+---
+
+# TUI dashboard
+
+```console
+$ vas tui
+```
+
+Opens a [Textual](https://textual.textualize.io/)-based terminal
+dashboard over the task graph.
+
+## Terminal requirement
+
+The TUI requires a real interactive terminal. When stdout is not a TTY
+(for example, inside a pipe, a CI job, or an agent harness) `vas tui` exits
+with a usage error instead of hanging:
+
+```console
+$ vas tui < /dev/null
+Usage: vas tui [OPTIONS]
+Try 'vas tui --help' for help.
+
+Error: tui requires an interactive terminal
+```
+
+Exit code is `2`. This is deliberate: a dashboard that blocks forever on
+unreadable stdin is a bug, not a feature (fixed in issue #98).
+
+## Layout
+
+- **Sidebar** (left): navigation — Dashboard, Repos, Issues, Plans, Agents,
+  Settings — plus a *Work templates* list.
+- **Content** (right):
+  - a **summary** panel,
+  - the **task table** with columns *Title, State, Priority, Check,
+    Version*,
+  - a **detail** pane.
+
+## Keys
+
+| Key | Action |
+| --- | --- |
+| `r` | Refresh from the database |
+| `q` | Quit |
+
+Selecting a row in the task table shows that task — with its trace — in the
+detail pane. The footer shows the available keys; the header shows a clock.
+
+## Notes
+
+- The TUI reads the same resolved database as the CLI; use `--db`/`VAS_DB`
+  considerations from {doc}`configuration` if you keep separate graphs.
+- The dashboard is read-mostly: mutate work through the CLI (or an agent
+  over MCP) so every change lands in the event log.

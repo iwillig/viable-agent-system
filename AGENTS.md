@@ -41,6 +41,10 @@ Set `human_reviewed: true` once a human has reviewed the document.
   - `docs/templates/template.html` — pandoc HTML template (shared with
     symbolic-systems).
   - `docs/build/` — generated output; never edit, removed by `just clean`.
+- `manual/` — the user-facing manual, a standalone Sphinx project authored
+  in MyST Markdown (`manual/conf.py`, one page per topic). Built with
+  `just manual` into `manual/build/html/` (gitignored). `docs/` stays
+  authoritative for design; the manual links into it.
 
 ## Work tracking: GitHub issues
 
@@ -151,6 +155,7 @@ just lint      # plantuml --check-syntax on docs/diagrams/*.plantuml
 just html      # build docs/build/index.html
 just pdf       # build docs/build/index.pdf (requires XeLaTeX)
 just serve     # serve docs/build at http://localhost:4000/
+just manual    # build the Sphinx user manual (manual/build/html/)
 just clean     # remove generated output
 ```
 

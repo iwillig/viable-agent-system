@@ -1,6 +1,7 @@
 # Recipes run from the project root.
 alias html := build-html
 alias pdf := build-pdf
+alias manual := build-manual
 alias c := clean
 
 sections := `yq -r '.sections | map("../" + .) | join(" ")' docs/metadata.yml`
@@ -57,6 +58,10 @@ presentation name="introduction": prepare-docs
       "../presentations/$1.md" -o "presentations/$1.html"
     if [ -d plantuml-images ]; then cp -r plantuml-images presentations/; fi
 
+# Build the Sphinx user manual as HTML into manual/build/html/.
+build-manual:
+    pipenv run sphinx-build -b html manual manual/build/html
+
 # Run the test suite with pytest. Extra args go to pytest,
 # e.g. `just test tests/test_cli.py -k version`.
 test *args:
@@ -87,3 +92,4 @@ papers:
 clean:
     rm -f docs/build/index.html docs/build/index.pdf docs/build/context.md
     rm -rf docs/build/plantuml-images docs/build/presentations docs/build/pdf
+    rm -rf manual/build

@@ -21,6 +21,10 @@ the audit trail of *what* changed.
 
 ### Added
 
+- Sphinx user manual under `manual/` (MyST Markdown), built with
+  `just manual` into `manual/build/html/`: installation, quickstart, full
+  CLI reference, configuration, concepts, TUI, MCP server status, and
+  troubleshooting (issue #101).
 - `viable_agent_system.models`: SQLAlchemy 2.0 declarative models for all 15 migrated tables, now the single source of truth alembic compares against (`target_metadata` wired into `migrations/env.py`), plus a drift-gate test that fails when models and migrations disagree (issue #93).
 - Project-local Symbolic derived queries for observed call-site facts and Python lexical call-site grouping, with explicit partial-coverage semantics (issue #89).
 - Project-local `symbolic-tools` MCP setup and scan configuration, with documented Python extraction coverage caveats (issue #86).

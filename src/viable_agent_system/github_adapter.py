@@ -157,3 +157,42 @@ class GitHubClient:
                 )
             )
         return snapshots
+
+
+class GitHubPullSource:
+    """monitor.PullSource over pygithub: one repo's pull requests (#49).
+
+    ``repo`` is ``owner/name``. Merged PRs report state ``merged``; GitHub
+    only distinguishes open/closed, and ``merged_at`` is set on merged PRs.
+    """
+
+    name = "github"
+    event_source = "github"
+
+    def __init__(self, repo: str, token: str | None = None):
+        from github import Github  # lazy: keeps CLI startup cheap
+
+        if token is None:
+            token = os.environ.get("VAS_GITHUB_TOKEN") or os.environ.get("GITHUB_TOKEN")
+        self._gh = Github(token) if token else Github()
+        self._repo = self._gh.get_repo(repo)
+
+    def list_pulls(self, repo: str) -> list[Any]:
+        from .monitor import PullSnapshot
+
+        pulls = []
+        for pull in self._repo.get_pulls(state="all", sort="updated", direction="desc"):
+            if pull.merged:
+                state = "merged"
+            else:
+                state = pull.state  # "open" | "closed"
+            pulls.append(
+                PullSnapshot(
+                    number=int(pull.number),
+                    title=str(pull.title),
+                    state=str(state),
+                    updated_at=str(pull.updated_at),
+                    head_sha=str(pull.head.sha) if pull.head is not None else None,
+                )
+            )
+        return pulls

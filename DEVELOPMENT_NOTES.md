@@ -94,6 +94,15 @@ not a substitute for reading code. Python's syntax-only call-site facts and the
 schema catalog's intentional partiality must be explicit, so empty results or
 an undocumented predicate are not mistaken for proof of absence.
 
+### 2026-12-12 — Make code examples useful without making every answer a tutorial
+
+The Qwen agent should return concrete, fenced code when asked for code, and a
+small usage example when it helps explain a code change. Examples must match
+the available API evidence; unverified samples must not be presented as tested.
+Simple process and yes/no answers stay short. This borrows the answer-first,
+evidence-grounded discipline from system-prompt-builder while deliberately
+being more affirmative about examples when code is the user's goal.
+
 ### Backfill note
 
 The idea log starts here. Earlier decisions live in the issue graph and the

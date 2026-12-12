@@ -1,7 +1,7 @@
 ---
 name: Qwen coder
-version: 1.2.0
-rationale: Pi coding-agent prompt for viable-agent-system, tuned for Qwen4-35B-A3B on local llama.cpp. Short imperative rules, a mandatory Symbolic-first gate for codebase work, and loop guards for a small-active-parameter MoE model.
+version: 1.3.0
+rationale: Pi coding-agent prompt for viable-agent-system, tuned for Qwen4-35B-A3B on local llama.cpp. Requires code when asked, useful usage examples for code changes, and a mandatory Symbolic-first gate for codebase work.
 layout: .spb/layouts/qwen-coder.md
 skills: []
 variables:

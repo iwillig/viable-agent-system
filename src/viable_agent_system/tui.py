@@ -15,6 +15,7 @@ from sqlalchemy.engine import Engine
 from textual import events
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.screen import ModalScreen
 from textual.widgets import DataTable, Footer, Header, Label, Static
 
 from . import tasks, templates, traces
@@ -35,6 +36,41 @@ class TaskTable(DataTable):
             reflow()
 
 
+class TaskDetailModal(ModalScreen[None]):
+    """Popup with one task's full record and trace log (#107).
+
+    Replaces the old inline detail pane: selection opens this modal,
+    ``escape`` (or a click outside) closes it again.
+    """
+
+    BINDINGS = [("escape", "dismiss", "Close")]
+    CSS = """
+    TaskDetailModal { align: center middle; }
+    #modal-panel {
+        width: 90%;
+        height: 85%;
+        border: round $primary;
+        padding: 1 2;
+        background: $surface;
+    }
+    #modal-hint { height: 1; color: $border; }
+    """
+
+    def __init__(self, title: str, body: str, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._title = title
+        self._body = body
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="modal-panel"):
+            yield Label(self._title, id="modal-title")
+            # VerticalScroll so tall bodies scroll instead of clipping.
+            yield VerticalScroll(Static(self._body, id="modal-text"), id="modal-body")
+            # The modal covers the app footer, so repeat the way out here.
+            yield Label("escape closes", id="modal-hint")
+
+
+
 class DashboardApp(App[None]):
     """Read-only VAS dashboard."""
 
@@ -45,7 +81,6 @@ class DashboardApp(App[None]):
     #content { width: 75%; padding: 1; }
     #summary { height: auto; border: round $accent; padding: 1; }
     #task-table { height: 1fr; border: round $primary; }
-    #detail { height: auto; max-height: 12; border: round $secondary; padding: 1; }
     """
     BINDINGS = [
         ("r", "refresh", "Refresh"),
@@ -68,9 +103,6 @@ class DashboardApp(App[None]):
             with Vertical(id="content"):
                 yield Static(id="summary")
                 yield TaskTable(id="task-table", cursor_type="row")
-                # VerticalScroll so tall bodies scroll instead of clipping (#103).
-                with VerticalScroll(id="detail"):
-                    yield Static("Select a task to view details.", id="detail-text")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -167,14 +199,16 @@ class DashboardApp(App[None]):
         if task is None:
             return
         task_traces = traces.list_traces(self.engine, task_id)
-        detail = (
-            f"{task['title']}\n"
+        trace_lines = "\n".join(
+            f"- [{entry['type']}] {entry['content']}" for entry in task_traces
+        )
+        body = (
             f"State: {task['status']}  Priority: {task['priority']}  Version: {task['version']}\n"
             f"ID: {task['id']}\n"
-            f"Body: {task['body'] or '(none)'}\n"
-            f"Traces: {len(task_traces)}"
+            f"\nBody:\n{task['body'] or '(none)'}\n"
+            f"\nTraces ({len(task_traces)}):\n{trace_lines or '(none)'}"
         )
-        self.query_one("#detail-text", Static).update(detail)
+        self.push_screen(TaskDetailModal(str(task["title"]), body))
 
 
 def _truncate(text: str, limit: int = 30) -> str:

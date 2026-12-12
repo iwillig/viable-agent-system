@@ -21,6 +21,7 @@ the audit trail of *what* changed.
 
 ### Added
 
+- `viable_agent_system.models`: SQLAlchemy 2.0 declarative models for all 15 migrated tables, now the single source of truth alembic compares against (`target_metadata` wired into `migrations/env.py`), plus a drift-gate test that fails when models and migrations disagree (issue #93).
 - Project-local Symbolic derived queries for observed call-site facts and Python lexical call-site grouping, with explicit partial-coverage semantics (issue #89).
 - Project-local `symbolic-tools` MCP setup and scan configuration, with documented Python extraction coverage caveats (issue #86).
 - Pi Qwen prompt now lists the available Symbolic MCP tools, requires a complete Symbolic-first lookup for repository code tasks, and is linked at `.pi/SYSTEM.md`.

@@ -9,6 +9,8 @@ so concurrent starters serialize; foreign_keys on).
 from alembic import context
 from sqlalchemy import create_engine, event
 
+from viable_agent_system.models import Base
+
 config = context.config
 
 db_url = config.attributes.get("db_url") or config.get_main_option("sqlalchemy.url")
@@ -28,7 +30,10 @@ def _run_migrations() -> None:
         cur.close()
 
     with engine.connect() as connection:
-        context.configure(connection=connection, target_metadata=None)
+        # target_metadata gives `alembic revision --autogenerate` (and the
+        # drift gate in tests/test_models.py) the model schema to compare
+        # against the database (issue #93).
+        context.configure(connection=connection, target_metadata=Base.metadata)
         with context.begin_transaction():
             context.run_migrations()
 

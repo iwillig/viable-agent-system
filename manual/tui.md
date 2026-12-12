@@ -38,7 +38,9 @@ unreadable stdin is a bug, not a feature (fixed in issue #98).
 Top to bottom:
 
 - **Status bar** — the recursion level on screen (`level 1/2: <title>`),
-  the algedonic count, and the active work-board filter.
+  the algedonic count, and the active work-board filter. A level is a task
+  *with children*; a flat graph has none, and the bar then reads `top level`
+  while the work board lists the top-level queue.
 - **Algedonic strip** — live pathology findings for the current level
   (S2 overload, S4 starvation). Orange when anything deviates, dim
   "all channels nominal" when clean. Pain signals are visible without
@@ -69,7 +71,7 @@ content scrolls inside the popup; `escape` closes it.
 | --- | --- |
 | `d` | Open the deviation log (current algedonic findings) |
 | `f` | Cycle the work-board filter (all → todo → in progress → done) |
-| `l` | Cycle the recursion level the room looks at |
+| `l` | Cycle the recursion levels (tasks with children) the room looks at |
 | `r` | Refresh from the database |
 | `q` | Quit |
 | `escape` | Close the detail popup or deviation log |
@@ -88,7 +90,9 @@ The footer shows the available keys; the header shows a clock.
   escalation state over time is not stored yet: the deviation log shows
   what deviates *now*.
 - The operations-room layout replaced the table-centric dashboard
-  (issue #109); the detail popup from #107 is unchanged.
+  (issue #109); the detail popup from #107 is unchanged. On a flat graph
+  (no nested tasks) the room shows the top-level queue with globally
+  aggregated gauges — a childless root is not a level (#112).
 - Design sources: `docs/diagrams/opsroom-layout.plantuml`,
   `docs/diagrams/opsroom-deviation-log.plantuml`, and
   `docs/diagrams/opsroom-feedback-loop.plantuml`; the reasoning lives in

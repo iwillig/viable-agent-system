@@ -113,8 +113,12 @@ def test_deviation_log_screen_is_nominal_when_clean(tmp_path):
 def test_level_and_filter_cycle(tmp_path):
     runner = CliRunner(catch_exceptions=False)
     engine = _engine(runner, tmp_path)
-    parent = tasks.add_task(engine, "Parent level")
-    tasks.add_task(engine, "Child unit", parent_id=parent["id"])
+    # A level is a task with children (#112): two nested levels, plus a
+    # childless root that must not become selectable.
+    first = tasks.add_task(engine, "First level")
+    tasks.add_task(engine, "First unit", parent_id=first["id"])
+    second = tasks.add_task(engine, "Second level")
+    tasks.add_task(engine, "Second unit", parent_id=second["id"])
     tasks.add_task(engine, "Standalone root")
 
     async def exercise():
@@ -124,11 +128,11 @@ def test_level_and_filter_cycle(tmp_path):
             status = app.query_one("#status-bar", Static)
             table = app.query_one("#work-table", DataTable)
             assert "level 1/2" in str(status.content)
-            assert len(table.rows) == 1  # the parent's child
+            assert len(table.rows) == 1  # the first level's unit
             await pilot.press("l")
             await pilot.pause()
             assert "level 2/2" in str(status.content)
-            assert len(table.rows) == 0  # the standalone root has no children
+            assert len(table.rows) == 1  # the second level's unit
             await pilot.press("l")
             await pilot.pause()
             assert "level 1/2" in str(status.content)
@@ -140,6 +144,34 @@ def test_level_and_filter_cycle(tmp_path):
             await pilot.pause()
             assert "filter in_progress" in str(status.content)
             assert len(table.rows) == 0
+
+    _run(exercise())
+
+
+def test_flat_graph_shows_top_level_queue(tmp_path):
+    """Regression for #112: a childless root is not a level.
+
+    On a flat graph the room must show the top-level queue with global
+    gauges instead of defaulting to an empty childless 'level'.
+    """
+    runner = CliRunner(catch_exceptions=False)
+    engine = _engine(runner, tmp_path)
+    for title in ("One", "Two", "Three"):
+        tasks.add_task(engine, title)
+
+    async def exercise():
+        app = DashboardApp(engine)
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            status = app.query_one("#status-bar", Static)
+            table = app.query_one("#work-table", DataTable)
+            gauges = app.query_one("#vsm-body", Static)
+            assert "top level" in str(status.content)
+            assert len(table.rows) == 3
+            assert "0/3" in str(gauges.content)
+            await pilot.press("l")  # nothing to cycle; must not crash
+            await pilot.pause()
+            assert len(table.rows) == 3
 
     _run(exercise())
 

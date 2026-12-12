@@ -157,8 +157,8 @@ class DashboardApp(App[None]):
     #algedonic.nominal {{ border: round {PANEL}; color: {DIM}; }}
     #panels {{ height: 1fr; }}
     #vsm {{ width: 27%; border: round {PANEL}; padding: 0 1; }}
-    #feedcol {{ width: 38%; border: round {PANEL}; padding: 0 1; }}
-    #boardcol {{ width: 35%; border: round {PANEL}; padding: 0 1; }}
+    #feedcol {{ width: 33%; border: round {PANEL}; padding: 0 1; }}
+    #boardcol {{ width: 40%; border: round {PANEL}; padding: 0 1; }}
     /* Below ~100 columns three panels cannot all stay legible: drop the
        feed and split the room in two so the work board keeps its columns. */
     #panels.narrow #feedcol {{ display: none; }}
@@ -253,7 +253,7 @@ class DashboardApp(App[None]):
     def action_level(self) -> None:
         """Cycle the recursion level the room is looking at."""
         if not self._levels:
-            self.notify("No recursion levels — add a task with children")
+            self.notify("No recursion levels — a level is a task with children")
             return
         index = self._levels.index(self._level) if self._level in self._levels else 0
         self._level = self._levels[(index + 1) % len(self._levels)]
@@ -268,8 +268,24 @@ class DashboardApp(App[None]):
     def action_deviations(self) -> None:
         self.push_screen(DeviationLogScreen(self._findings))
 
+    def _selectable_levels(self) -> list[str]:
+        """The tasks that actually have children: the levels this room shows.
+
+        ``recursion.levels`` also returns childless roots, but a root without
+        children is not a level (``docs/design.md``); defaulting to one leaves
+        an empty work board on a flat graph (#112).
+        """
+        with self.engine.connect() as conn:
+            parents = {
+                row[0]
+                for row in conn.execute(
+                    select(Task.parent_id).where(Task.parent_id.isnot(None))
+                ).all()
+            }
+        return [tid for tid in recursion.levels(self.engine) if tid in parents]
+
     def refresh_dashboard(self) -> None:
-        self._levels = recursion.levels(self.engine)
+        self._levels = self._selectable_levels()
         if self._level not in self._levels:
             self._level = self._levels[0] if self._levels else None
         self._findings = [
@@ -282,9 +298,13 @@ class DashboardApp(App[None]):
         if self._level is not None:
             task = tasks.get_task(self.engine, self._level)
             level_title = _truncate(str(task["title"])) if task else self._level
-        index = self._levels.index(self._level) + 1 if self._level in self._levels else 0
+        if self._level is not None:
+            index = self._levels.index(self._level) + 1
+            scope = f"level {index}/{len(self._levels)}: {level_title}"
+        else:
+            scope = "top level"
         self.query_one("#status-bar", Static).update(
-            f"VAS OPSROOM  ·  level {index}/{len(self._levels)}: {level_title or 'none'}"
+            f"VAS OPSROOM  ·  {scope}"
             f"  ·  {len(self._findings)} algedonic  ·  filter {self._filter or 'all'}"
         )
 

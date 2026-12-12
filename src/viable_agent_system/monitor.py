@@ -16,10 +16,12 @@ import time
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from sqlalchemy import text
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
 
 from . import events
+from .models import MonitoredRepo
 
 #: Event type emitted for every observed repo change.
 REPO_CHANGE_EVENT = "repo.change"
@@ -56,11 +58,9 @@ def add_watch(engine: Engine, repo: str, *, writer: str = "cli") -> dict[str, An
     now = time.time()
     with engine.begin() as conn:
         conn.execute(
-            text(
-                "INSERT INTO monitored_repos (repo, added_at) VALUES (:repo, :now) "
-                "ON CONFLICT(repo) DO NOTHING"
-            ),
-            {"repo": repo, "now": now},
+            sqlite_insert(MonitoredRepo)
+            .values(repo=repo, added_at=now)
+            .on_conflict_do_nothing(index_elements=["repo"])
         )
     return {"repo": repo, "added_at": now}
 
@@ -68,14 +68,18 @@ def add_watch(engine: Engine, repo: str, *, writer: str = "cli") -> dict[str, An
 def remove_watch(engine: Engine, repo: str) -> bool:
     """Stop watching ``repo``. Returns True when a row was removed."""
     with engine.begin() as conn:
-        result = conn.execute(text("DELETE FROM monitored_repos WHERE repo = :repo"), {"repo": repo})
+        result = conn.execute(
+            delete(MonitoredRepo).where(MonitoredRepo.repo == repo)
+        )
     return result.rowcount > 0
 
 
 def list_watches(engine: Engine) -> list[dict[str, Any]]:
     with engine.connect() as conn:
         rows = conn.execute(
-            text("SELECT repo, added_at FROM monitored_repos ORDER BY repo ASC")
+            select(MonitoredRepo.repo, MonitoredRepo.added_at).order_by(
+                MonitoredRepo.repo.asc()
+            )
         ).mappings().all()
     return [dict(row) for row in rows]
 

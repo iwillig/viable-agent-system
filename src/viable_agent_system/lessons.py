@@ -13,10 +13,11 @@ import math
 import time
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import insert, or_, select, update
 from sqlalchemy.engine import Engine
 
 from . import events
+from .models import Lesson, Task
 from .ulid import new_ulid
 
 
@@ -43,25 +44,23 @@ def add_lesson(
     now = time.time()
     with engine.begin() as conn:
         if source_task_id is not None:
-            exists = conn.execute(
-                text("SELECT 1 FROM tasks WHERE id = :id"), {"id": source_task_id}
+            task_exists = conn.execute(
+                select(Task.id).where(Task.id == source_task_id)
             ).first()
-            if exists is None:
+            if task_exists is None:
                 raise KeyError(f"task {source_task_id!r} not found")
         conn.execute(
-            text(
-                "INSERT INTO lessons(id, content, confidence, status, source_task_id, tags, "
-                "created_at, updated_at, reinforced_at) "
-                "VALUES (:id, :content, :confidence, 'active', :task, :tags, :now, :now, :now)"
-            ),
-            {
-                "id": lesson_id,
-                "content": content,
-                "confidence": confidence,
-                "task": source_task_id,
-                "tags": json.dumps(tags or []),
-                "now": now,
-            },
+            insert(Lesson).values(
+                id=lesson_id,
+                content=content,
+                confidence=confidence,
+                status="active",
+                source_task_id=source_task_id,
+                tags=json.dumps(tags or []),
+                created_at=now,
+                updated_at=now,
+                reinforced_at=now,
+            )
         )
     events.append_event(
         engine,
@@ -79,11 +78,7 @@ def add_lesson(
 def get_lesson(engine: Engine, lesson_id: str) -> dict[str, Any] | None:
     with engine.connect() as conn:
         row = conn.execute(
-            text(
-                "SELECT id, content, confidence, status, source_task_id, tags, created_at, updated_at, reinforced_at "
-                "FROM lessons WHERE id = :id"
-            ),
-            {"id": lesson_id},
+            select(Lesson).where(Lesson.id == lesson_id)
         ).mappings().first()
     return dict(row) if row else None
 
@@ -101,10 +96,9 @@ def list_lessons(
     ``within_level`` selects active lessons sourced in a subtree. It does
     not grant write access or change a lesson's source task.
     """
-    clauses: list[str] = []
-    params: dict[str, Any] = {}
+    conditions = []
     if active_only:
-        clauses.append("status = 'active'")
+        conditions.append(Lesson.status == "active")
     if within_level is not None:
         if task_id is not None:
             raise ValueError("use task_id or within_level, not both")
@@ -113,20 +107,21 @@ def list_lessons(
         ids = descendant_ids(engine, within_level)
         if not ids:
             return []
-        clauses.append("source_task_id IN ({})".format(",".join(f":level{i}" for i in range(len(ids)))))
-        params.update({f"level{i}": value for i, value in enumerate(ids)})
+        conditions.append(Lesson.source_task_id.in_(ids))
     elif task_id is not None:
-        clauses.append("(source_task_id IS NULL OR source_task_id = :task_id)")
-        params["task_id"] = task_id
-    sql = "SELECT id, content, confidence, status, source_task_id, tags, created_at, updated_at, reinforced_at FROM lessons"
-    if clauses:
-        sql += " WHERE " + " AND ".join(clauses)
-    sql += " ORDER BY confidence DESC, created_at ASC, id ASC"
+        conditions.append(
+            or_(Lesson.source_task_id.is_(None), Lesson.source_task_id == task_id)
+        )
+    stmt = select(Lesson)
+    if conditions:
+        stmt = stmt.where(*conditions)
+    stmt = stmt.order_by(
+        Lesson.confidence.desc(), Lesson.created_at.asc(), Lesson.id.asc()
+    )
     if limit is not None:
-        sql += " LIMIT :limit"
-        params["limit"] = limit
+        stmt = stmt.limit(limit)
     with engine.connect() as conn:
-        rows = conn.execute(text(sql), params).mappings().all()
+        rows = conn.execute(stmt).mappings().all()
     return [dict(row) for row in rows]
 
 
@@ -142,11 +137,9 @@ def update_confidence(
     now = time.time()
     with engine.begin() as conn:
         result = conn.execute(
-            text(
-                "UPDATE lessons SET confidence = :confidence, updated_at = :now, reinforced_at = :now "
-                "WHERE id = :id"
-            ),
-            {"confidence": confidence, "now": now, "id": lesson_id},
+            update(Lesson)
+            .where(Lesson.id == lesson_id)
+            .values(confidence=confidence, updated_at=now, reinforced_at=now)
         )
         if result.rowcount == 0:
             raise KeyError(f"lesson {lesson_id!r} not found")
@@ -185,11 +178,9 @@ def reinforce_lesson(
     updated_confidence = min(1.0, current["confidence"] + amount)
     with engine.begin() as conn:
         conn.execute(
-            text(
-                "UPDATE lessons SET confidence = :confidence, updated_at = :now, reinforced_at = :now "
-                "WHERE id = :id"
-            ),
-            {"confidence": updated_confidence, "now": timestamp, "id": lesson_id},
+            update(Lesson)
+            .where(Lesson.id == lesson_id)
+            .values(confidence=updated_confidence, updated_at=timestamp, reinforced_at=timestamp)
         )
     events.append_event(
         engine,
@@ -229,10 +220,12 @@ def apply_decay(
     timestamp = time.time() if now is None else now
     with engine.connect() as conn:
         rows = conn.execute(
-            text(
-                "SELECT id, confidence, created_at, reinforced_at FROM lessons "
-                "WHERE status = 'active'"
-            )
+            select(
+                Lesson.id,
+                Lesson.confidence,
+                Lesson.created_at,
+                Lesson.reinforced_at,
+            ).where(Lesson.status == "active")
         ).mappings().all()
     changed = 0
     for row in rows:
@@ -243,11 +236,9 @@ def apply_decay(
             continue
         with engine.begin() as conn:
             conn.execute(
-                text(
-                    "UPDATE lessons SET confidence = :confidence, updated_at = :now, "
-                    "reinforced_at = :now WHERE id = :id"
-                ),
-                {"confidence": target, "now": timestamp, "id": row["id"]},
+                update(Lesson)
+                .where(Lesson.id == row["id"])
+                .values(confidence=target, updated_at=timestamp, reinforced_at=timestamp)
             )
         events.append_event(
             engine,
@@ -266,8 +257,9 @@ def retire_lesson(engine: Engine, lesson_id: str, *, writer: str = "cli") -> Non
     now = time.time()
     with engine.begin() as conn:
         result = conn.execute(
-            text("UPDATE lessons SET status = 'retired', updated_at = :now WHERE id = :id"),
-            {"now": now, "id": lesson_id},
+            update(Lesson)
+            .where(Lesson.id == lesson_id)
+            .values(status="retired", updated_at=now)
         )
         if result.rowcount == 0:
             raise KeyError(f"lesson {lesson_id!r} not found")

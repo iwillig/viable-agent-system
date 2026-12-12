@@ -16,20 +16,20 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import exists, false, select
 from sqlalchemy.engine import Engine
 
 from . import events, traces
 from . import recursion as graph
+from .models import Task, Trace
 
 
-def _subtree_filter(engine, level_id):
-    """Return (SQL predicate, parameters) for an explicit task scope."""
+def _subtree_filter(engine, level_id) -> list:
+    """Return typed conditions restricting a query to an explicit task scope."""
     ids = graph.descendant_ids(engine, level_id)
     if not ids:
-        return " AND 0", {}
-    return (" AND (" + " OR ".join(f"t.id = :level_task{i}" for i in range(len(ids))) + ")"), \
-        {f"level_task{i}": value for i, value in enumerate(ids)}
+        return [false()]
+    return [Task.id.in_(ids)]
 
 OVERLOAD_LIMIT = 3
 
@@ -52,29 +52,36 @@ class Finding:
 
 def overloaded_tasks(engine: Engine, *, level_id: str | None = None) -> list[dict[str, Any]]:
     """Return all in-progress tasks when S2 overload is present."""
-    predicate, params = ("", {})
-    if level_id is not None:
-        predicate, params = _subtree_filter(engine, level_id)
+    scope = _subtree_filter(engine, level_id) if level_id is not None else []
+    stmt = select(
+        Task.id, Task.title, Task.status, Task.priority, Task.version
+    ).where(Task.status == "in_progress")
+    if scope:
+        stmt = stmt.where(*scope)
+    stmt = stmt.order_by(Task.priority.asc(), Task.created_at.asc())
     with engine.connect() as conn:
-        rows = conn.execute(text(
-            "SELECT t.id, t.title, t.status, t.priority, t.version FROM tasks t "
-            "WHERE t.status = 'in_progress'" + predicate + " ORDER BY t.priority ASC, t.created_at ASC"
-        ), params).mappings().all()
+        rows = conn.execute(stmt).mappings().all()
     return [dict(row) for row in rows]
 
 
 def starved_tasks(engine: Engine, *, level_id: str | None = None) -> list[dict[str, Any]]:
     """Completed tasks lacking a reflection trace (S4 starvation)."""
-    predicate, params = ("", {})
-    if level_id is not None:
-        predicate, params = _subtree_filter(engine, level_id)
+    scope = _subtree_filter(engine, level_id) if level_id is not None else []
+    stmt = (
+        select(Task.id, Task.title, Task.status, Task.priority, Task.version)
+        .where(
+            Task.status == "done",
+            ~exists().where(
+                Trace.task_id == Task.id,
+                Trace.type == "reflection",
+            ),
+        )
+    )
+    if scope:
+        stmt = stmt.where(*scope)
+    stmt = stmt.order_by(Task.updated_at.asc(), Task.id.asc())
     with engine.connect() as conn:
-        rows = conn.execute(text(
-            "SELECT t.id, t.title, t.status, t.priority, t.version FROM tasks t "
-            "WHERE t.status = 'done' AND NOT EXISTS ("
-            "SELECT 1 FROM traces tr WHERE tr.task_id = t.id AND tr.type = 'reflection')"
-            + predicate + " ORDER BY t.updated_at ASC, t.id ASC"
-        ), params).mappings().all()
+        rows = conn.execute(stmt).mappings().all()
     return [dict(row) for row in rows]
 
 

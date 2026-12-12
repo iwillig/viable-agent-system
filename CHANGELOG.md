@@ -34,6 +34,16 @@ the audit trail of *what* changed.
 - `CHANGELOG.md` and `DEVELOPMENT_NOTES.md`, plus an AGENTS.md section
   describing how to maintain them (issue #21).
 
+### Changed
+
+- Data access migrated from raw `text()` SQL strings to typed SQLAlchemy 2.0
+  query constructs (`select`/`insert`/`update`/`delete`, SQLite-dialect
+  `on_conflict_*`) against the declarative models; no f-string-interpolated
+  SQL remains outside the migration-runner infrastructure in `db.py`
+  (issue #94). One deliberate behavior change: `tasks.update_task` with no
+  field arguments now touches `version`/`updated_at` instead of raising a
+  misleading `KeyError` (no test depended on the old path).
+
 ### Fixed
 
 - `vas tui` over a non-TTY (pipe, cron, CI) now refuses fast with a usage

@@ -11,10 +11,11 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import and_, case, insert, or_, select
 from sqlalchemy.engine import Engine
 
 from . import events
+from .models import Fact, Task
 from .ulid import new_ulid
 
 FACT_SCOPES = ("plan", "global")
@@ -41,17 +42,20 @@ def add_fact(
     now = time.time()
     with engine.begin() as conn:
         if task_id is not None:
-            exists = conn.execute(
-                text("SELECT 1 FROM tasks WHERE id = :id"), {"id": task_id}
+            task_exists = conn.execute(
+                select(Task.id).where(Task.id == task_id)
             ).first()
-            if exists is None:
+            if task_exists is None:
                 raise KeyError(f"task {task_id!r} not found")
         conn.execute(
-            text(
-                "INSERT INTO facts(id, scope, content, task_id, writer, created_at) "
-                "VALUES (:id, :scope, :content, :task, :writer, :now)"
-            ),
-            {"id": fact_id, "scope": scope, "content": content, "task": task_id, "writer": writer, "now": now},
+            insert(Fact).values(
+                id=fact_id,
+                scope=scope,
+                content=content,
+                task_id=task_id,
+                writer=writer,
+                created_at=now,
+            )
         )
     events.append_event(
         engine,
@@ -69,26 +73,28 @@ def add_fact(
 def get_fact(engine: Engine, fact_id: str) -> dict[str, Any] | None:
     with engine.connect() as conn:
         row = conn.execute(
-            text("SELECT id, scope, content, task_id, writer, created_at FROM facts WHERE id = :id"),
-            {"id": fact_id},
+            select(Fact).where(Fact.id == fact_id)
         ).mappings().first()
     return dict(row) if row else None
 
 
 def list_facts(engine: Engine, *, task_id: str | None = None) -> list[dict[str, Any]]:
     """List global facts and, when provided, facts scoped to ``task_id``."""
-    clauses = ["scope = 'global'"]
-    params: dict[str, Any] = {}
     if task_id is not None:
-        clauses.append("(scope = 'plan' AND task_id = :task_id)")
-        params["task_id"] = task_id
+        scope_filter = or_(
+            Fact.scope == "global",
+            and_(Fact.scope == "plan", Fact.task_id == task_id),
+        )
+    else:
+        scope_filter = Fact.scope == "global"
     with engine.connect() as conn:
         rows = conn.execute(
-            text(
-                "SELECT id, scope, content, task_id, writer, created_at FROM facts "
-                "WHERE " + " OR ".join(clauses) + " "
-                "ORDER BY CASE WHEN scope = 'plan' THEN 0 ELSE 1 END, created_at ASC, id ASC"
-            ),
-            params,
+            select(Fact)
+            .where(scope_filter)
+            .order_by(
+                case((Fact.scope == "plan", 0), else_=1).asc(),
+                Fact.created_at.asc(),
+                Fact.id.asc(),
+            )
         ).mappings().all()
     return [dict(row) for row in rows]

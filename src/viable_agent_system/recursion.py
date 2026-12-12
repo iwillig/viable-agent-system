@@ -25,8 +25,11 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import exists, select
 from sqlalchemy.engine import Engine
+from sqlalchemy.orm import aliased
+
+from .models import Lock, Task, TaskDep, TemplatePlan
 
 #: The VSM functions every level must expose (S3* counted with S3's key
 #: set would hide it; audit is a distinct function per design.md).
@@ -40,7 +43,7 @@ class LevelNotFoundError(KeyError):
 def _task(engine: Engine, task_id: str) -> dict[str, Any]:
     with engine.connect() as conn:
         row = conn.execute(
-            text("SELECT * FROM tasks WHERE id = :id"), {"id": task_id}
+            select(Task).where(Task.id == task_id)
         ).mappings().first()
     if row is None:
         raise LevelNotFoundError(f"task {task_id!r} not found")
@@ -51,11 +54,9 @@ def children(engine: Engine, task_id: str) -> list[dict[str, Any]]:
     """Direct child tasks of ``task_id`` in queue order."""
     with engine.connect() as conn:
         rows = conn.execute(
-            text(
-                "SELECT * FROM tasks WHERE parent_id = :id "
-                "ORDER BY priority ASC, created_at ASC, id ASC"
-            ),
-            {"id": task_id},
+            select(Task)
+            .where(Task.parent_id == task_id)
+            .order_by(Task.priority.asc(), Task.created_at.asc(), Task.id.asc())
         ).mappings().all()
     return [dict(row) for row in rows]
 
@@ -70,7 +71,7 @@ def descendant_ids(engine: Engine, task_id: str) -> list[str]:
         current = stack.pop()
         with engine.connect() as conn:
             rows = conn.execute(
-                text("SELECT id FROM tasks WHERE parent_id = :id"), {"id": current}
+                select(Task.id).where(Task.parent_id == current)
             ).all()
         for (child_id,) in rows:
             if child_id not in visited:
@@ -85,16 +86,20 @@ def levels(engine: Engine) -> list[str]:
     with children, in discovery order (roots first, then by creation)."""
     with engine.connect() as conn:
         root_rows = conn.execute(
-            text("SELECT id FROM tasks WHERE parent_id IS NULL ORDER BY created_at ASC, id ASC")
+            select(Task.id)
+            .where(Task.parent_id.is_(None))
+            .order_by(Task.created_at.asc(), Task.id.asc())
         ).all()
         nested_rows = conn.execute(
-            text(
-                "SELECT DISTINCT parent_id FROM tasks WHERE parent_id IS NOT NULL "
-                "ORDER BY parent_id ASC"
-            )
+            select(Task.parent_id)
+            .where(Task.parent_id.isnot(None))
+            .distinct()
+            .order_by(Task.parent_id.asc())
         ).all()
     roots = [row[0] for row in root_rows]
-    nested = {row[0] for row in nested_rows}
+    # The WHERE already excludes NULLs; the filter narrows the declared
+    # `str | None` column type for the checker.
+    nested = {row[0] for row in nested_rows if row[0] is not None}
     # A root with children is both a root and a level; keep order stable.
     ordered = list(roots)
     ordered.extend(sorted(nested - set(roots)))
@@ -119,50 +124,57 @@ def vsm_view(engine: Engine, root_id: str) -> dict[str, Any]:
 
     # S2 — coordination: dependencies among the level's tasks and active leases.
     with engine.connect() as conn:
-        placeholders = ", ".join(f":id{i}" for i in range(len(subtree_ids)))
-        params = {f"id{i}": tid for i, tid in enumerate(subtree_ids)}
-        subtree_filter = f"({placeholders})"
         deps = conn.execute(
-            text(
-                f"SELECT task_id, depends_on_id FROM task_deps "
-                f"WHERE task_id IN {subtree_filter}"
-            ),
-            params,
+            select(TaskDep.task_id, TaskDep.depends_on_id).where(
+                TaskDep.task_id.in_(subtree_ids)
+            )
         ).mappings().all()
         leases = conn.execute(
-            text(
-                "SELECT record_id, owner, expires_at FROM locks "
-                "WHERE record_type = 'task' AND expires_at > :now "
-                f"AND record_id IN {subtree_filter}"
-            ),
-            {**params, "now": time.time()},
+            select(Lock.record_id, Lock.owner, Lock.expires_at).where(
+                Lock.record_type == "task",
+                Lock.expires_at > time.time(),
+                Lock.record_id.in_(subtree_ids),
+            )
         ).mappings().all()
 
     # Match task_next's owner-independent eligibility without claiming a lease.
     # Dependencies may be anywhere in the graph, not just among siblings.
     with engine.connect() as conn:
+        t = aliased(Task)
+        blocker = aliased(Task)
         ready_rows = conn.execute(
-            text(
-                "SELECT t.* FROM tasks t WHERE t.parent_id = :root AND t.status = 'todo' "
-                "AND NOT EXISTS (SELECT 1 FROM task_deps d "
-                "JOIN tasks blocker ON blocker.id = d.depends_on_id "
-                "WHERE d.task_id = t.id AND blocker.status != 'done') "
-                "AND NOT EXISTS (SELECT 1 FROM locks l WHERE l.record_type = 'task' "
-                "AND l.record_id = t.id AND l.expires_at > :now) "
-                "ORDER BY t.priority, t.created_at, t.id"
-            ),
-            {"root": root_id, "now": time.time()},
+            select(t)
+            .where(
+                t.parent_id == root_id,
+                t.status == "todo",
+                ~exists().where(
+                    TaskDep.task_id == t.id,
+                    blocker.id == TaskDep.depends_on_id,
+                    blocker.status != "done",
+                ),
+                ~exists().where(
+                    Lock.record_type == "task",
+                    Lock.record_id == t.id,
+                    Lock.expires_at > time.time(),
+                ),
+            )
+            .order_by(t.priority.asc(), t.created_at.asc(), t.id.asc())
         ).mappings().all()
     ready = [dict(row) for row in ready_rows]
 
     # S3* — audit: recorded checks and acceptance-audit events for the level.
     with engine.connect() as conn:
         checks = conn.execute(
-            text(
-                "SELECT id, check_cmd, check_exit, check_result, check_run_at FROM tasks "
-                f"WHERE id IN {subtree_filter} AND check_run_at IS NOT NULL"
-            ),
-            params,
+            select(
+                Task.id,
+                Task.check_cmd,
+                Task.check_exit,
+                Task.check_result,
+                Task.check_run_at,
+            ).where(
+                Task.id.in_(subtree_ids),
+                Task.check_run_at.isnot(None),
+            )
         ).mappings().all()
 
     from . import events as events_mod
@@ -193,8 +205,11 @@ def vsm_view(engine: Engine, root_id: str) -> dict[str, Any]:
         templates = []
         for template_id in template_ids:
             row = conn.execute(
-                text("SELECT id, name, projection_granularity FROM template_plans WHERE id = :id"),
-                {"id": template_id},
+                select(
+                    TemplatePlan.id,
+                    TemplatePlan.name,
+                    TemplatePlan.projection_granularity,
+                ).where(TemplatePlan.id == template_id)
             ).mappings().first()
             if row is not None:
                 templates.append(dict(row))
@@ -254,7 +269,9 @@ class LevelScopeChangedError(RuntimeError):
 def verify_hierarchy(engine: Engine) -> dict[str, Any]:
     """Report missing parents and cycles in the task hierarchy, not VSM viability."""
     with engine.connect() as conn:
-        rows = conn.execute(text("SELECT id, parent_id FROM tasks ORDER BY id")).all()
+        rows = conn.execute(
+            select(Task.id, Task.parent_id).order_by(Task.id.asc())
+        ).all()
     parents = {row[0]: row[1] for row in rows}
     orphans = sorted(task_id for task_id, parent in parents.items()
                      if parent is not None and parent not in parents)

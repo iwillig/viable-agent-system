@@ -11,10 +11,11 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import insert, select
 from sqlalchemy.engine import Engine
 
 from . import events
+from .models import Trace, Task
 from .ulid import new_ulid
 
 #: The D3 trace vocabulary (matches the traces.type CHECK constraint).
@@ -40,7 +41,7 @@ def add_trace(
         )
     with engine.connect() as conn:
         task_exists = conn.execute(
-            text("SELECT 1 FROM tasks WHERE id = :id"), {"id": task_id}
+            select(Task.id).where(Task.id == task_id)
         ).first()
         if task_exists is None:
             raise KeyError(f"task {task_id!r} not found")
@@ -49,18 +50,14 @@ def add_trace(
     now = time.time()
     with engine.begin() as conn:
         conn.execute(
-            text(
-                "INSERT INTO traces(id, task_id, type, content, writer, created_at) "
-                "VALUES (:id, :task_id, :type, :content, :writer, :now)"
-            ),
-            {
-                "id": trace_id,
-                "task_id": task_id,
-                "type": type,
-                "content": content,
-                "writer": writer,
-                "now": now,
-            },
+            insert(Trace).values(
+                id=trace_id,
+                task_id=task_id,
+                type=type,
+                content=content,
+                writer=writer,
+                created_at=now,
+            )
         )
     events.append_event(
         engine,
@@ -78,11 +75,7 @@ def add_trace(
 def get_trace(engine: Engine, trace_id: str) -> dict[str, Any] | None:
     with engine.connect() as conn:
         row = conn.execute(
-            text(
-                "SELECT id, task_id, type, content, writer, created_at "
-                "FROM traces WHERE id = :id"
-            ),
-            {"id": trace_id},
+            select(Trace).where(Trace.id == trace_id)
         ).mappings().first()
     return dict(row) if row else None
 
@@ -91,10 +84,8 @@ def list_traces(engine: Engine, task_id: str) -> list[dict[str, Any]]:
     """A task's trace in chronological order."""
     with engine.connect() as conn:
         rows = conn.execute(
-            text(
-                "SELECT id, task_id, type, content, writer, created_at "
-                "FROM traces WHERE task_id = :task_id ORDER BY created_at ASC, id ASC"
-            ),
-            {"task_id": task_id},
+            select(Trace)
+            .where(Trace.task_id == task_id)
+            .order_by(Trace.created_at.asc(), Trace.id.asc())
         ).mappings().all()
     return [dict(row) for row in rows]

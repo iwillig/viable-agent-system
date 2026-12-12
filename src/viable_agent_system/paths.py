@@ -48,6 +48,18 @@ def data_dir() -> Path:
     return Path(user_data_dir(APP_NAME))
 
 
+def load_config() -> dict:
+    """Parse the platform config file (empty dict when absent/unreadable)."""
+    config_path = config_dir() / CONFIG_FILENAME
+    if not config_path.is_file():
+        return {}
+    try:
+        with config_path.open("rb") as fh:
+            return tomllib.load(fh)
+    except (tomllib.TOMLDecodeError, OSError):
+        return {}
+
+
 def _config_db_path(config_path: Path) -> Path | None:
     """Read ``[vas] db`` from the config file, if present."""
     if not config_path.is_file():

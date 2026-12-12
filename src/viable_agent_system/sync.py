@@ -104,7 +104,7 @@ def upsert_sync_state(
         )
 
 
-def _all_sync_state(engine: Engine) -> list[dict[str, Any]]:
+def all_sync_state(engine: Engine) -> list[dict[str, Any]]:
     with engine.connect() as conn:
         rows = conn.execute(
             text(
@@ -283,7 +283,7 @@ def sync_record(engine: Engine, client: RemoteClient, task_id: str) -> str:
 def ingest_new_remote(engine: Engine, client: RemoteClient) -> list[str]:
     """Remote-only issues become new local records via ``sync_state.remote_id``."""
     known = {
-        row["remote_id"] for row in _all_sync_state(engine) if row["remote_id"] is not None
+        row["remote_id"] for row in all_sync_state(engine) if row["remote_id"] is not None
     }
     created: list[str] = []
     for snapshot in client.list_remote():

@@ -46,6 +46,9 @@ the audit trail of *what* changed.
 
 ### Fixed
 
+- `vas tui` over a non-TTY (pipe, cron, CI) now refuses fast with a usage
+  error (exit 2) instead of hanging forever on Textual's stdin driver; the
+  CLI fuzz property can no longer trip this in CI (issue #98).
 - SQLite startup now retries transient busy/locked errors while enabling WAL, with a five-second bound (issue #91).
 
 ### Notes

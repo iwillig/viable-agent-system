@@ -70,3 +70,15 @@ def test_tui_help_is_exposed():
     result = CliRunner(catch_exceptions=False).invoke(main, ["tui", "--help"])
     assert result.exit_code == 0
     assert "Open the Textual dashboard" in result.output
+
+
+def test_tui_without_a_terminal_refuses_fast(tmp_path):
+    """Regression for #98: `vas tui` over a pipe must not hang.
+
+    CliRunner gives the command non-TTY pipes; without the isatty guard the
+    Textual app blocks on stdin forever (this is also what the CLI fuzz
+    property trips when hypothesis draws "tui").
+    """
+    result = CliRunner().invoke(main, ["tui", "--db", str(tmp_path / "tui.db")])
+    assert result.exit_code == 2
+    assert "interactive terminal" in result.output

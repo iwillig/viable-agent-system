@@ -2,6 +2,7 @@
 
 import getpass
 import os
+import sys
 
 import click
 
@@ -69,6 +70,11 @@ def contract_snapshot(db_flag: str | None):
 @click.option("--db", "db_flag", default=None)
 def tui_cmd(db_flag: str | None):
     """Open the Textual dashboard over the local graph."""
+    # A TUI over a pipe or cron has no driver to feed it keypresses: the
+    # Textual app would block on stdin forever. Refuse fast instead (issue
+    # #98); the CLI fuzz property exercises this path with arbitrary args.
+    if not sys.stdout.isatty():
+        raise click.UsageError("tui requires an interactive terminal")
     from . import tui
 
     tui.run(_task_engine(db_flag))

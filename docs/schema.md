@@ -90,6 +90,7 @@ D5 covers `events`).
 | `tags` | TEXT | JSON array; used for injection search |
 | `created_at` | REAL NOT NULL | |
 | `updated_at` | REAL NOT NULL | |
+| `reinforced_at` | REAL NULL | last confidence reinforcement anchor; added by migration 0003 |
 
 ### `facts`
 
@@ -211,7 +212,9 @@ issue #30). Local, user-controlled, queryable; never projected.
 Alembic, configured against the sqlalchemy engine used by `vas init`:
 
 - `vas init` runs `alembic upgrade head` against the database path.
-- Initial migration creates all tables above plus the `events` triggers.
+- Migration `0002` creates all tables above plus the `events` triggers.
+- Migration `0003` adds `lessons.reinforced_at`, the anchor used by the
+  Phase 3.3 confidence decay/reinforcement scheduler.
 - Re-running `vas init` is idempotent (upgrade head is a no-op when current).
 - `sqlalchemy` and `alembic` are added to the Pipfile in issue #31 (neither
   is present today). Alembic is pure Python and follows SQLAlchemy's

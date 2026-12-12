@@ -103,6 +103,16 @@ Simple process and yes/no answers stay short. This borrows the answer-first,
 evidence-grounded discipline from system-prompt-builder while deliberately
 being more affirmative about examples when code is the user's goal.
 
+### 2026-12-12 — Keep project-local Symbolic rules evidence-shaped
+
+The sibling Symbolic rules library is not a portable lint bundle: much of it
+requires TypeScript-only facts or encodes symbolic-tools-specific policy, and
+its generic call-graph rules can overstate what Python's partial, unresolved
+call facts establish. The VAS rules file should therefore expose small,
+project-applicable views over observed facts, preserve source locations and
+lexical identity, and never turn missing facts into dead-code or no-caller
+verdicts.
+
 ### Backfill note
 
 The idea log starts here. Earlier decisions live in the issue graph and the

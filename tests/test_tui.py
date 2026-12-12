@@ -215,6 +215,9 @@ def test_selection_opens_detail_modal_and_escape_closes(tmp_path):
         app = DashboardApp(engine)
         async with app.run_test(size=(80, 24)) as pilot:
             await pilot.pause()
+            # The schema panel precedes the work board in DOM order and
+            # would take default focus; aim the selection at the board.
+            app.query_one("#work-table").focus()
             await pilot.press("enter")
             await pilot.pause()
             modal = app.screen
@@ -227,6 +230,54 @@ def test_selection_opens_detail_modal_and_escape_closes(tmp_path):
             body.scroll_end(animate=False)
             await pilot.pause()
             assert body.scroll_offset.y > 0
+            await pilot.press("escape")
+            await pilot.pause()
+            assert not isinstance(app.screen, TaskDetailModal)
+
+    _run(exercise())
+
+
+def test_schema_panel_lists_reflected_tables(tmp_path):
+    """#116: the schema panel reflects the live database, not a description."""
+    runner = CliRunner(catch_exceptions=False)
+    engine = _engine(runner, tmp_path)
+    tasks.add_task(engine, "Schema subject")
+
+    async def exercise():
+        app = DashboardApp(engine)
+        async with app.run_test(size=(120, 34)) as pilot:
+            await pilot.pause()
+            schema = app.query_one("#schema-table", DataTable)
+            keys = [str(row.value) for row in schema.rows]
+            assert "tasks" in keys
+            assert "alembic_version" in keys
+            assert schema.get_row("tasks")[2] == "1"  # the one seeded task
+            title = app.query_one("#schema-title", Static)
+            assert "SCHEMA" in str(title.content)
+
+    _run(exercise())
+
+
+def test_schema_selection_opens_column_modal(tmp_path):
+    runner = CliRunner(catch_exceptions=False)
+    engine = _engine(runner, tmp_path)
+    tasks.add_task(engine, "Schema subject")
+
+    async def exercise():
+        app = DashboardApp(engine)
+        async with app.run_test(size=(120, 34)) as pilot:
+            await pilot.pause()
+            schema = app.query_one("#schema-table", DataTable)
+            schema.focus()
+            keys = [str(row.value) for row in schema.rows]
+            schema.move_cursor(row=keys.index("tasks"), animate=False)
+            await pilot.press("enter")
+            await pilot.pause()
+            modal = app.screen
+            assert isinstance(modal, TaskDetailModal)
+            content = str(modal.query_one("#modal-text", Static).content)
+            assert "pk" in content
+            assert "title" in content
             await pilot.press("escape")
             await pilot.pause()
             assert not isinstance(app.screen, TaskDetailModal)

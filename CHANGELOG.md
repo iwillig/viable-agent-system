@@ -21,6 +21,9 @@ the audit trail of *what* changed.
 
 ### Added
 
+- TUI schema panel: every table reflected from the live database (SQLAlchemy
+  inspector) with column and row counts; selecting a table opens its columns,
+  types, key flags, and foreign keys (issue #116).
 - Operations-room TUI (`vas tui`): algedonic strip with live pathology
   findings, VSM instrument gauges (S1–S5 + S3*) for the selected recursion
   level, live event feed, work board with level selector and status filter,

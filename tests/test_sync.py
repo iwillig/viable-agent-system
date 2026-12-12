@@ -286,3 +286,49 @@ def test_review_tasks_and_cli_conflicts(engine, remote, runner, tmp_path):
     assert "needs review" in result.output
     assert "[needs_review]" in result.output
     assert task["id"] in result.output
+
+
+class FlakyRemote(FakeRemote):
+    """FakeRemote whose fetch raises for chosen record ids (#123)."""
+
+    def __init__(self):
+        super().__init__()
+        self.fail_ids: set[int] = set()
+
+    def fetch(self, remote_id: int, *, since: str | None) -> RemoteSnapshot:
+        if remote_id in self.fail_ids:
+            raise RuntimeError("remote exploded")
+        return super().fetch(remote_id, since=since)
+
+
+def test_ingest_new_remote_preserves_remote_status(engine, remote):
+    """#123: a closed remote issue must not land as ``todo``."""
+    remote.remote_new({"title": "Closed thing", "priority": 2, "status": "done"})
+    created = sync.ingest_new_remote(engine, remote)
+    assert len(created) == 1
+    task = tasks.get_task(engine, created[0])
+    assert task is not None
+    assert task["status"] == "done"
+
+
+def test_sync_all_contains_per_record_failure(engine, remote):
+    """#123: one bad record cannot abort the whole pass."""
+    first = tasks.add_task(engine, "First")
+    second = tasks.add_task(engine, "Second")
+    sync.sync_record(engine, remote, first["id"])
+    sync.sync_record(engine, remote, second["id"])
+    flaky = FlakyRemote()
+    flaky.records = dict(remote.records)
+    bad = _remote_id(engine, second["id"])
+    flaky.fail_ids.add(bad)
+
+    outcomes = sync.sync_all(engine, flaky)
+
+    assert outcomes.get("error", 0) == 1
+    assert "noop" in outcomes or "imported" in outcomes
+    failed = [
+        event
+        for event in events.read_events(engine, record_id=second["id"])
+        if event["type"] == "sync.record_failed"
+    ]
+    assert failed, "contained failure must be recorded in the event log"

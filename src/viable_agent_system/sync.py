@@ -304,6 +304,12 @@ def ingest_new_remote(engine: Engine, client: RemoteClient) -> list[str]:
             priority=fields.get("priority", 2),
             writer="sync",
         )
+        # The remote's view of the record is authoritative for status on a
+        # fresh ingest: a closed remote issue must not land as ``todo``
+        # (#123). add_task has no status parameter, so fold it in after.
+        status = fields.get("status")
+        if status in tasks.STATUSES and status != "todo":
+            task = tasks.update_task(engine, task["id"], status=status, writer="sync")
         upsert_sync_state(
             engine,
             task["id"],
@@ -325,14 +331,37 @@ def ingest_new_remote(engine: Engine, client: RemoteClient) -> list[str]:
 
 
 def sync_all(engine: Engine, client: RemoteClient) -> dict[str, int]:
-    """One full pass: ingest new remote records, then sync every local task."""
+    """One full pass: ingest new remote records, then sync every local task.
+
+    A per-record failure is contained, not fatal: it is counted as
+    ``error`` and recorded in the event log so the pass survives one bad
+    record and reports the rest (#123). Without containment a single
+    rejected remote call aborts the whole pass, and records later in the
+    list never reconcile.
+    """
     outcomes: dict[str, int] = {}
+
+    def run(task_id: str) -> None:
+        try:
+            outcome = sync_record(engine, client, task_id)
+        except Exception as exc:
+            outcomes["error"] = outcomes.get("error", 0) + 1
+            events.append_event(
+                engine,
+                "sync.record_failed",
+                record_type="task",
+                record_id=task_id,
+                payload={"error": str(exc)},
+                writer="sync",
+            )
+            return
+        outcomes[outcome] = outcomes.get(outcome, 0) + 1
+
     for task_id in ingest_new_remote(engine, client):
         outcomes["ingested"] = outcomes.get("ingested", 0) + 1
-        outcome = sync_record(engine, client, task_id)
+        run(task_id)
     for row in tasks.list_tasks(engine):
-        outcome = sync_record(engine, client, row["id"])
-        outcomes[outcome] = outcomes.get(outcome, 0) + 1
+        run(row["id"])
     return outcomes
 
 

@@ -21,6 +21,7 @@ Design (see Phase 1.0 in docs/implementation-plan.md):
 from __future__ import annotations
 
 import shutil
+import sqlite3
 import time
 from pathlib import Path
 
@@ -54,10 +55,30 @@ def make_engine(db_path: Path | str) -> Engine:
     @event.listens_for(engine, "connect")
     def _set_pragmas(dbapi_conn, _record):  # pragma: no cover - exercised via DB
         cur = dbapi_conn.cursor()
-        cur.execute("PRAGMA journal_mode=WAL")
-        cur.execute("PRAGMA busy_timeout=5000")
-        cur.execute("PRAGMA foreign_keys=ON")
-        cur.close()
+        try:
+            # WAL mode can race when processes open a fresh database together.
+            # Retry only SQLite lock errors, with a five-second total bound.
+            cur.execute("PRAGMA busy_timeout=0")
+            deadline = time.monotonic() + 5.0
+            while True:
+                try:
+                    cur.execute("PRAGMA journal_mode=WAL")
+                    break
+                except sqlite3.OperationalError as exc:
+                    error_code = getattr(exc, "sqlite_errorcode", None)
+                    is_lock = error_code is not None and (error_code & 0xFF) in (
+                        sqlite3.SQLITE_BUSY,
+                        sqlite3.SQLITE_LOCKED,
+                    )
+                    remaining = deadline - time.monotonic()
+                    if not is_lock or remaining <= 0:
+                        raise
+                    time.sleep(min(0.01, remaining))
+
+            cur.execute("PRAGMA busy_timeout=5000")
+            cur.execute("PRAGMA foreign_keys=ON")
+        finally:
+            cur.close()
 
     return engine
 

@@ -17,7 +17,7 @@ import time
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import MetaData, Table, func, inspect, select
+from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
 from textual import events
 from textual.app import App, ComposeResult
@@ -26,7 +26,7 @@ from textual.screen import ModalScreen
 from textual.widgets import DataTable, Footer, Header, Label, Static
 
 from . import events as eventlog
-from . import pathology, recursion, tasks, traces
+from . import pathology, recursion, schema_view, tasks, traces
 from .models import Lock, Task, TemplatePlan, Trace
 
 # Functional colour language (approved prototype, 2026-12-12): orange is
@@ -473,49 +473,25 @@ class DashboardApp(App[None]):
 
     def _refresh_schema(self) -> None:
         """List every table in the database, reflected at refresh time (#116)."""
-        insp = inspect(self.engine)
-        names = sorted(insp.get_table_names())
-        self._schema_names = set(names)
-        metadata = MetaData()
+        stats = schema_view.table_stats(self.engine)
+        self._schema_names = set(stats)
         schema = self.query_one("#schema-table", DataTable)
         schema.clear()
-        with self.engine.connect() as conn:
-            for name in names:
-                reflected = Table(name, metadata, autoload_with=self.engine)
-                count = conn.execute(
-                    select(func.count()).select_from(reflected)
-                ).scalar_one()
-                schema.add_row(
-                    name, str(len(insp.get_columns(name))), str(count), key=name
-                )
-        self.query_one("#schema-title", Static).update(f"SCHEMA · {len(names)} tables")
-
-    def _schema_body(self, name: str) -> str:
-        """Columns, key flags, and foreign keys for one table."""
-        insp = inspect(self.engine)
-        pk = set(insp.get_pk_constraint(name).get("constrained_columns") or [])
-        lines = []
-        for col in insp.get_columns(name):
-            flags = []
-            if col["name"] in pk:
-                flags.append("pk")
-            if not col["nullable"]:
-                flags.append("not null")
-            if col.get("default") is not None:
-                flags.append(f"default {col['default']}")
-            line = f"  {col['name']}  {col['type']}"
-            lines.append(line + ("  " + " ".join(flags) if flags else ""))
-        for fk in insp.get_foreign_keys(name):
-            lines.append(
-                f"  fk {'+'.join(fk['constrained_columns'])}"
-                f" -> {fk['referred_table']}({'+'.join(fk['referred_columns'])})"
+        for name in sorted(stats):
+            schema.add_row(
+                name,
+                str(stats[name]["columns"]),
+                str(stats[name]["rows"]),
+                key=name,
             )
-        return "\n".join(lines)
+        self.query_one("#schema-title", Static).update(
+            f"SCHEMA · {len(stats)} tables"
+        )
 
     def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
         key = str(event.row_key.value)
         if key in self._schema_names:
-            self.push_screen(TaskDetailModal(key, self._schema_body(key)))
+            self.push_screen(TaskDetailModal(key, schema_view.describe_text(self.engine, key)))
             return
         task = tasks.get_task(self.engine, key)
         if task is None:

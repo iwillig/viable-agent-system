@@ -22,11 +22,14 @@ follow-up work. Do not be surprised when `tools/list` comes back empty.
 
 ## Talking to it
 
-Send one JSON-RPC message per line. A minimal session:
+Send one JSON-RPC message per line. A minimal session — note that the
+server answers nothing until the client confirms initialization with
+`notifications/initialized`:
 
 ```console
-$ printf '%s\n%s\n' \
-  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"demo","version":"0"}}}' \
+$ printf '%s\n%s\n%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"demo","version":"0"}}}' \
+  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
   '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
   | vas mcp
 ```

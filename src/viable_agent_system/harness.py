@@ -23,7 +23,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
-from . import tasks
+from . import facts, lessons, tasks, traces
 
 CHARS_PER_TOKEN = 4
 DEFAULT_MAX_TOKENS = 2_000
@@ -52,42 +52,16 @@ def estimate_tokens(value: str) -> int:
     return math.ceil(len(value) / CHARS_PER_TOKEN)
 
 
-def _fetch_lessons(engine: Engine, task_id: str) -> list[dict[str, Any]]:
-    with engine.connect() as conn:
-        rows = conn.execute(
-            text(
-                "SELECT id, content, confidence, tags FROM lessons "
-                "WHERE status = 'active' AND (source_task_id IS NULL OR source_task_id = :task_id) "
-                "ORDER BY confidence DESC, created_at ASC, id ASC"
-            ),
-            {"task_id": task_id},
-        ).mappings().all()
-    return [dict(row) for row in rows]
+def _fetch_lessons(engine: Engine, task_id: str, limit: int) -> list[dict[str, Any]]:
+    return lessons.list_lessons(engine, task_id=task_id, active_only=True, limit=limit)
 
 
-def _fetch_facts(engine: Engine, task_id: str) -> list[dict[str, Any]]:
-    with engine.connect() as conn:
-        rows = conn.execute(
-            text(
-                "SELECT id, scope, content FROM facts "
-                "WHERE scope = 'global' OR (scope = 'plan' AND task_id = :task_id) "
-                "ORDER BY CASE WHEN scope = 'plan' THEN 0 ELSE 1 END, created_at ASC, id ASC"
-            ),
-            {"task_id": task_id},
-        ).mappings().all()
-    return [dict(row) for row in rows]
+def _fetch_facts(engine: Engine, task_id: str, limit: int) -> list[dict[str, Any]]:
+    return facts.list_facts(engine, task_id=task_id)[:limit]
 
 
 def _fetch_traces(engine: Engine, task_id: str, limit: int) -> list[dict[str, Any]]:
-    with engine.connect() as conn:
-        rows = conn.execute(
-            text(
-                "SELECT id, type, content, writer, created_at FROM traces "
-                "WHERE task_id = :task_id ORDER BY created_at DESC, id DESC LIMIT :limit"
-            ),
-            {"task_id": task_id, "limit": limit},
-        ).mappings().all()
-    return [dict(row) for row in reversed(rows)]
+    return traces.list_traces(engine, task_id)[-limit:] if limit else []
 
 
 def _append_bounded(
@@ -112,6 +86,9 @@ def assemble_prompt(
     *,
     max_tokens: int = DEFAULT_MAX_TOKENS,
     trace_limit: int = DEFAULT_TRACE_LIMIT,
+    max_lessons: int = 20,
+    max_facts: int = 20,
+    divergence_license: bool = True,
 ) -> PromptAssembly:
     """Build a bounded agent prompt from one task and its local context.
 
@@ -124,14 +101,18 @@ def assemble_prompt(
         raise ValueError("max_tokens must be positive")
     if trace_limit < 0:
         raise ValueError("trace_limit must not be negative")
+    if max_lessons < 0:
+        raise ValueError("max_lessons must not be negative")
+    if max_facts < 0:
+        raise ValueError("max_facts must not be negative")
 
     task = tasks.get_task(engine, task_id)
     if task is None:
         raise TaskNotFoundError(task_id)
 
-    lessons = _fetch_lessons(engine, task_id)
-    facts = _fetch_facts(engine, task_id)
-    traces = _fetch_traces(engine, task_id, trace_limit)
+    lesson_rows = _fetch_lessons(engine, task_id, max_lessons)
+    fact_rows = _fetch_facts(engine, task_id, max_facts)
+    trace_rows = _fetch_traces(engine, task_id, trace_limit)
     budget = max_tokens * CHARS_PER_TOKEN
     sections: list[str] = []
     used = 0
@@ -183,19 +164,25 @@ def assemble_prompt(
 
     included_lesson_ids = add_collection(
         "## Active lessons",
-        lessons,
+        lesson_rows,
         lambda lesson: f"- [{lesson['confidence']:.2f}] {lesson['content']} (id: {lesson['id']})",
     )
     included_fact_ids = add_collection(
         "## Applicable facts",
-        facts,
+        fact_rows,
         lambda fact: f"- [{fact['scope']}] {fact['content']} (id: {fact['id']})",
     )
     included_trace_ids = add_collection(
         "## Recent trace",
-        traces,
+        trace_rows,
         lambda trace: f"- [{trace['type']}] {trace['content']} (id: {trace['id']})",
     )
+    if divergence_license:
+        add_optional(
+            "## Divergence license\n"
+            "Treat injected lessons and facts as fallible context. If evidence conflicts, "
+            "you may diverge; record the reason in the trace.\n"
+        )
 
     prompt = "".join(sections)
     return PromptAssembly(

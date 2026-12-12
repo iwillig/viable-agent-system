@@ -3,11 +3,12 @@
 import asyncio
 
 from click.testing import CliRunner
+from textual.containers import VerticalScroll
 from textual.widgets import DataTable, Static
 
 from viable_agent_system import db, tasks, templates, traces
 from viable_agent_system.cli import main
-from viable_agent_system.tui import DashboardApp
+from viable_agent_system.tui import DashboardApp, TaskDetailModal
 
 
 def _run(coro):
@@ -40,7 +41,8 @@ def test_dashboard_renders_graph_and_regions(tmp_path):
             assert len(table.rows) == 1
             assert "review loop" in str(template_list.content)
             assert app.query_one("#sidebar")
-            assert app.query_one("#detail")
+            # The inline detail pane is gone; details open in a modal (#107).
+            assert not app.query("#detail")
 
     _run(exercise())
 
@@ -104,27 +106,34 @@ def test_table_columns_fit_at_80_columns(tmp_path):
     _run(exercise())
 
 
-def test_detail_shows_version_traces_and_scrolls_when_tall(tmp_path):
-    """Regression for #103: detail pane caps and scrolls instead of clipping."""
+def test_selection_opens_detail_modal_and_escape_closes(tmp_path):
+    """#107: details live in a modal popup; the inline pane is gone."""
     runner = CliRunner(catch_exceptions=False)
     engine = _engine(runner, tmp_path)
-    task = tasks.add_task(engine, "Tall detail", body="x" * 300)
+    # Tall enough to overflow the modal at 80x24 so scrolling is exercised.
+    task = tasks.add_task(engine, "Tall detail", body="x" * 3000)
     traces.add_trace(engine, task["id"], "thought", "ctx")
 
     async def exercise():
         app = DashboardApp(engine)
         async with app.run_test(size=(80, 24)) as pilot:
             await pilot.pause()
+            assert not app.query("#detail")
             await pilot.press("enter")
             await pilot.pause()
-            detail = app.query_one("#detail")
-            content = str(app.query_one("#detail-text", Static).content)
+            modal = app.screen
+            assert isinstance(modal, TaskDetailModal)
+            content = str(modal.query_one("#modal-text", Static).content)
             assert "Version:" in content
-            assert "Traces: 1" in content
-            assert detail.region.height <= 12
-            detail.scroll_end(animate=False)
+            assert "Traces (1):" in content
+            assert "[thought] ctx" in content
+            body = modal.query_one("#modal-body", VerticalScroll)
+            body.scroll_end(animate=False)
             await pilot.pause()
-            assert detail.scroll_offset.y > 0
+            assert body.scroll_offset.y > 0
+            await pilot.press("escape")
+            await pilot.pause()
+            assert not isinstance(app.screen, TaskDetailModal)
 
     _run(exercise())
 

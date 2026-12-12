@@ -39,10 +39,11 @@ unreadable stdin is a bug, not a feature (fixed in issue #98).
   - a **summary** panel,
   - the **task table** with columns *Title, State, Priority, Check* — sized
     to fit an 80-column terminal without horizontal scrolling; long titles
-    are truncated in the row and shown in full in the detail pane,
-  - a **detail** pane: title, state, priority, OCC version, id, body, and
-    trace count. Tall content scrolls within the pane instead of being
-    clipped.
+    are truncated in the row and shown in full in the detail popup.
+
+Selecting a row opens a **detail popup** (modal): title, state, priority,
+OCC version, id, body, and the full trace log. Tall content scrolls inside
+the popup; `escape` closes it.
 
 ## Keys
 
@@ -50,6 +51,7 @@ unreadable stdin is a bug, not a feature (fixed in issue #98).
 | --- | --- |
 | `r` | Refresh from the database |
 | `q` | Quit |
+| `escape` | Close the detail popup (while it is open) |
 
 Selecting a row in the task table shows that task — with its trace — in the
 detail pane. The footer shows the available keys; the header shows a clock.
@@ -60,3 +62,5 @@ detail pane. The footer shows the available keys; the header shows a clock.
   considerations from {doc}`configuration` if you keep separate graphs.
 - The dashboard is read-mostly: mutate work through the CLI (or an agent
   over MCP) so every change lands in the event log.
+- The detail popup replaces the old inline detail pane (issue #107); the
+  main layout is just the summary and the task table.

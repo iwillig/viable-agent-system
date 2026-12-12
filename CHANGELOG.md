@@ -40,6 +40,9 @@ the audit trail of *what* changed.
 
 ### Changed
 
+- TUI: selecting a task opens its details in a modal popup (title, state,
+  priority, version, id, body, full trace log; `escape` closes); the inline
+  detail pane is removed from the main layout (issue #107).
 - Data access migrated from raw `text()` SQL strings to typed SQLAlchemy 2.0
   query constructs (`select`/`insert`/`update`/`delete`, SQLite-dialect
   `on_conflict_*`) against the declarative models; no f-string-interpolated

@@ -24,4 +24,6 @@ jobs:
       - name: Type check
         run: just typecheck
       - name: Run tests
-        run: just test
+        run: |
+          timeout 180s pipenv run pytest --collect-only -q
+          just test -o faulthandler_timeout=90

@@ -32,13 +32,17 @@ unreadable stdin is a bug, not a feature (fixed in issue #98).
 
 ## Layout
 
-- **Sidebar** (left): navigation — Dashboard, Repos, Issues, Plans, Agents,
-  Settings — plus a *Work templates* list.
+- **Sidebar** (left): the *Dashboard* heading plus a *Work templates* list.
+  (Sections for future views will appear here once they exist; there are no
+  inert labels.)
 - **Content** (right):
   - a **summary** panel,
-  - the **task table** with columns *Title, State, Priority, Check,
-    Version*,
-  - a **detail** pane.
+  - the **task table** with columns *Title, State, Priority, Check* — sized
+    to fit an 80-column terminal without horizontal scrolling; long titles
+    are truncated in the row and shown in full in the detail pane,
+  - a **detail** pane: title, state, priority, OCC version, id, body, and
+    trace count. Tall content scrolls within the pane instead of being
+    clipped.
 
 ## Keys
 

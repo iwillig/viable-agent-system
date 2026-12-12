@@ -12,12 +12,27 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
+from textual import events
 from textual.app import App, ComposeResult
-from textual.containers import Horizontal, Vertical
+from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import DataTable, Footer, Header, Label, Static
 
 from . import tasks, templates, traces
 from .models import TemplatePlan
+
+
+class TaskTable(DataTable):
+    """DataTable that reflows its column widths when the terminal resizes.
+
+    App-level ``on_resize`` never fires here, and at mount time the table's
+    region is still zero-width; widgets do receive Resize on first layout,
+    so the reflow hangs off the table itself (#103).
+    """
+
+    def on_resize(self, event: events.Resize) -> None:
+        reflow = getattr(self.app, "reflow_columns", None)
+        if reflow is not None:
+            reflow()
 
 
 class DashboardApp(App[None]):
@@ -30,7 +45,7 @@ class DashboardApp(App[None]):
     #content { width: 75%; padding: 1; }
     #summary { height: auto; border: round $accent; padding: 1; }
     #task-table { height: 1fr; border: round $primary; }
-    #detail { height: 8; border: round $secondary; padding: 1; }
+    #detail { height: auto; max-height: 12; border: round $secondary; padding: 1; }
     """
     BINDINGS = [
         ("r", "refresh", "Refresh"),
@@ -46,23 +61,59 @@ class DashboardApp(App[None]):
         yield Header(show_clock=True)
         with Horizontal():
             with Vertical(id="sidebar"):
+                # Only the sections this dashboard actually renders. Nav
+                # items for future views belong here once they have one.
                 yield Label("Dashboard", id="nav-dashboard")
-                yield Label("Repos", id="nav-repos")
-                yield Label("Issues", id="nav-issues")
-                yield Label("Plans", id="nav-plans")
-                yield Label("Agents", id="nav-agents")
-                yield Label("Settings", id="nav-settings")
                 yield Static("\nWork templates", id="template-list")
             with Vertical(id="content"):
                 yield Static(id="summary")
-                yield DataTable(id="task-table", cursor_type="row")
-                yield Static("Select a task to view details.", id="detail")
+                yield TaskTable(id="task-table", cursor_type="row")
+                # VerticalScroll so tall bodies scroll instead of clipping (#103).
+                with VerticalScroll(id="detail"):
+                    yield Static("Select a task to view details.", id="detail-text")
         yield Footer()
 
     def on_mount(self) -> None:
         table = self.query_one("#task-table", DataTable)
-        table.add_columns("Title", "State", "Priority", "Check", "Version")
+        # State/Priority/Check get fixed widths; Title is sized to the
+        # leftover space in _size_columns() so all four fit at 80 columns.
+        table.add_column("Title")
+        table.add_column("State", width=11)
+        table.add_column("Priority", width=8)
+        table.add_column("Check", width=6)
         self.refresh_dashboard()
+
+    def reflow_columns(self) -> None:
+        """Re-size the table columns against the current terminal width.
+
+        A full refresh, not just a width tweak: DataTable caches its virtual
+        (scrollable) size and only recomputes it when rows change, so the
+        rows must be re-added after the widths change (#103).
+        """
+        if not self.query("#task-table"):
+            return
+        self.refresh_dashboard()
+
+    def _size_columns(self, table: DataTable) -> None:
+        """Give Title the leftover width so no column hides off-screen (#103).
+
+        A column added with ``width=None`` keeps ``auto_width`` set, and
+        auto_width render width comes from ``content_width`` — so the fixed
+        width only takes effect once auto_width is cleared. Render width per
+        column is ``2 * cell_padding + width``; that padding is counted here.
+        """
+        cols = list(table.columns.values())
+        # Borders take 2; reserve 2 more so a visible vertical scrollbar
+        # (many rows) cannot push the table into horizontal overflow.
+        avail = table.region.width - 4
+        pad = 2 * table.cell_padding
+        if avail < 20 or not cols:
+            return
+        fixed = sum(pad + (col.width or 0) for col in cols[1:])
+        title_w = max(8, avail - fixed - pad)
+        cols[0].auto_width = False
+        cols[0].width = title_w
+        table.refresh()
 
     def action_refresh(self) -> None:
         self.refresh_dashboard()
@@ -86,13 +137,13 @@ class DashboardApp(App[None]):
 
         table = self.query_one("#task-table", DataTable)
         table.clear()
+        self._size_columns(table)
         for row in rows:
             table.add_row(
-                str(row["title"]),
+                _truncate(str(row["title"])),
                 str(row["status"]),
                 str(row["priority"]),
                 "yes" if row["check_cmd"] else "-",
-                str(row["version"]),
                 key=row["id"],
             )
 
@@ -118,11 +169,17 @@ class DashboardApp(App[None]):
         task_traces = traces.list_traces(self.engine, task_id)
         detail = (
             f"{task['title']}\n"
-            f"State: {task['status']}  Priority: {task['priority']}  ID: {task['id']}\n"
+            f"State: {task['status']}  Priority: {task['priority']}  Version: {task['version']}\n"
+            f"ID: {task['id']}\n"
             f"Body: {task['body'] or '(none)'}\n"
             f"Traces: {len(task_traces)}"
         )
-        self.query_one("#detail", Static).update(detail)
+        self.query_one("#detail-text", Static).update(detail)
+
+
+def _truncate(text: str, limit: int = 30) -> str:
+    """Cap displayed titles so the Title column cannot eat the row."""
+    return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
 def run(engine: Engine) -> None:

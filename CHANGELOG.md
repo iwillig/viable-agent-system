@@ -74,6 +74,10 @@ the audit trail of *what* changed.
 
 ### Fixed
 
+- Sync repairs untouched version-0 imports that remain `todo` despite a
+  closed remote record and an unchanged remote timestamp. The repair folds
+  only status, records an import event, and preserves normal local-edit
+  and conflict handling without writing remotely (issue #136).
 - Database migration now serializes across threads and processes, including
   concurrent first startup. Partial schemas fail with recovery guidance
   instead of retrying conflicting DDL. Pre-migration backups include

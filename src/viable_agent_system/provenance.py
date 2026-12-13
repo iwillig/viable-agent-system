@@ -11,6 +11,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -19,7 +20,7 @@ from sqlalchemy import insert, select
 from sqlalchemy.engine import Engine
 
 from . import events
-from .models import ProvenanceArtifact, ProvenanceObservation, ProvenanceRun
+from .models import ProvenanceArtifact, ProvenanceModel, ProvenanceObservation, ProvenanceRun
 from .ulid import new_ulid
 
 CONTRACT_VERSION = 1
@@ -176,6 +177,70 @@ def get_artifact(engine: Engine, artifact_id: str, *, include_content: bool = Fa
     with engine.connect() as conn:
         row = conn.execute(select(ProvenanceArtifact).where(ProvenanceArtifact.id == artifact_id)).mappings().first()
     return _artifact_result(dict(row), include_content) if row is not None else None
+
+
+def record_model(
+    engine: Engine, run_id: str, *, model_name: str | None, model_capture_status: str,
+    observed_at: float, consent: bool = False, source_event_id: str | None = None,
+) -> dict[str, Any]:
+    """Record explicit model identity; parse name details without inferring a quant."""
+    _consent(consent)
+    _require_run(engine, run_id)
+    _status(model_capture_status)
+    if model_capture_status == "unavailable":
+        if model_name is not None:
+            raise ValueError("unavailable model identity must not contain a name")
+    else:
+        _text(model_name or "", "model_name")
+    _timestamp(observed_at, "observed_at")
+    if source_event_id is not None:
+        _text(source_event_id, "source_event_id")
+    provider, revision = _split_model_name(model_name) if model_name is not None else (None, None)
+    details = _parse_model_details(model_name) if model_name is not None else {}
+    encoded = json.dumps(details, sort_keys=True, separators=(",", ":"))
+    identity = source_event_id or hashlib.sha256((model_name or "").encode("utf-8")).hexdigest()
+    values = dict(run_id=run_id, source_event_id=f"name:{identity}",
+                  model_name=model_name, model_provider=provider, model_revision=revision,
+                  model_details=encoded, capture_status=model_capture_status, observed_at=observed_at)
+    row = _store(engine, ProvenanceModel, dict(run_id=run_id, source_event_id=values["source_event_id"]),
+                 values, "provenance_model")
+    row["model_details"] = json.loads(row["model_details"])
+    return row
+
+
+def _split_model_name(model_name: str) -> tuple[str | None, str | None]:
+    if model_name.startswith(("hf.co/", "huggingface.co/")):
+        parts = model_name.split("/", 2)
+        if len(parts) == 3:
+            return parts[0], parts[2].split(":", 1)[1] if ":" in parts[2] else None
+        return None, None
+    if ":" in model_name:
+        prefix, revision = model_name.split(":", 1)
+        namespace = prefix.split("/", 1)[0] if "/" in prefix else prefix
+        return namespace, revision or None
+    return None, None
+
+
+def _parse_model_details(model_name: str) -> dict[str, Any]:
+    # Only explicit identifiers in the supplied name are retained. No model
+    # download, quality rating, or guessing of absent quantization metadata.
+    parts = model_name.split("/")[-1].split(":", 1)[0]
+    details: dict[str, Any] = {}
+    tokens = parts.split("-")
+    for index, token in enumerate(tokens):
+        if re.fullmatch(r"(?i)q\d+(?:[-_]?k[-_]?(?:m|s|l))?|ud", token):
+            match = re.fullmatch(r"(?i)q(\d+)(?:[-_]?k[-_]?(m|s|l))?", token)
+            if token.lower() == "ud":
+                details["quantization"] = "UD"
+                continue
+            assert match is not None
+            value = f"Q{match[1]}" + (f"_K_{match[2].upper()}" if match[2] else "")
+            details["quantization"] = value
+        elif re.fullmatch(r"\d+(?:\.\d+)?[Bb]", token) and index:
+            details["parameter_count"] = token[:-1] + "B"
+        elif re.fullmatch(r"(?i)a\d+b", token) and index:
+            details["active_parameters"] = token[1:-1] + "B"
+    return details
 
 
 def add_observation(

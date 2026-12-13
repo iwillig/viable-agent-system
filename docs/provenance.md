@@ -62,6 +62,31 @@ service-verified content digest. Empty text is a valid retained snapshot.
 Do not call an incomplete effective system prompt exact merely because one
 visible layer was captured completely.
 
+### Explicit model identity
+
+`record_model` captures the actual model identifier rather than relying on
+an agent name or an optional observation payload. It retains `model_name`
+verbatim, plus an explicit `observed_at` and capture status. Recognized name
+structure is separated into `model_provider`, `model_revision`, and
+`model_details` without replacing the original string.
+
+The current parser handles common `namespace/model:revision`,
+`namespace/model`, and `model:revision` identifiers. Detail parsing recognizes
+explicit size/active-count tokens (`35B`, `A3B`) and quantization tokens such
+as `Q4`, `Q4_K_S`, `Q4_K_M`, `Q4_K_L`, and `UD`. It does not claim to recognize every
+naming convention; unrecognized tokens remain in the retained model name and
+omitted parsed details. A name containing no quant token does **not** mean
+the model is unquantized: capture remains partial until explicit metadata
+establishes that. Capture gaps remain visible.
+
+Records are immutable and replay by `(run_id, source_event_id)`. Without an
+explicit source event, the VAS record ID is derived from the exact supplied
+name. A replay with a changed name requires a different source event.
+Explicit model captures are technical facts, never automatic
+quality ratings. Raw model identifiers are not included in audit payloads.
+
+### Observations
+
 `add_observation` records a unique `(run_id, source_event_id)` with kind
 `trace`, `model`, `prompt`, `skill`, `outcome`, or `lifecycle`. It includes:
 

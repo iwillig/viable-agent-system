@@ -11,7 +11,7 @@ down_revision = "0005"
 branch_labels = None
 depends_on = None
 
-TABLES = ("provenance_runs", "provenance_artifacts", "provenance_observations")
+TABLES = ("provenance_runs", "provenance_artifacts", "provenance_observations", "provenance_models")
 STATUS_CHECK = "capture_status IN ('exact', 'partial', 'redacted', 'unavailable')"
 
 
@@ -36,6 +36,23 @@ def upgrade() -> None:
         sa.CheckConstraint("(parent_run_id IS NULL) = (relationship IS NULL)", name="ck_provenance_run_parent"),
     )
     op.create_index("ix_provenance_runs_task", "provenance_runs", ["task_id", "created_at"])
+    op.create_table(
+        "provenance_models",
+        sa.Column("id", sa.Text, primary_key=True),
+        sa.Column("run_id", sa.Text, sa.ForeignKey("provenance_runs.id"), nullable=False),
+        sa.Column("source_event_id", sa.Text, nullable=False),
+        sa.Column("model_name", sa.Text),
+        sa.Column("model_provider", sa.Text),
+        sa.Column("model_revision", sa.Text),
+        sa.Column("model_details", sa.Text, nullable=False),
+        sa.Column("capture_status", sa.Text, nullable=False),
+        sa.Column("observed_at", sa.REAL, nullable=False),
+        sa.Column("created_at", sa.REAL, nullable=False),
+        sa.UniqueConstraint("run_id", "source_event_id", name="uq_provenance_model_source"),
+        sa.CheckConstraint(STATUS_CHECK, name="ck_provenance_model_status"),
+        sa.CheckConstraint("capture_status != 'unavailable' OR model_name IS NULL", name="ck_provenance_model_unavailable"),
+    )
+    op.create_index("ix_provenance_models_run", "provenance_models", ["run_id", "observed_at"])
     op.create_table(
         "provenance_artifacts",
         sa.Column("id", sa.Text, primary_key=True),

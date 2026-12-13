@@ -50,6 +50,41 @@ def test_registration_replay_restart_and_attempts(store):
     reopened.dispose()
 
 
+def record_model(engine, run, **overrides):
+    kwargs: dict[str, Any] = {
+        "model_name": "Qwen/Qwen4-35B-A3B:featherless-ai", "model_capture_status": "exact",
+        "observed_at": 1.0, "consent": True,
+    }
+    kwargs.update(overrides)
+    return provenance.record_model(engine, run["id"], **kwargs)
+
+
+def test_explicit_model_name_and_parsed_details(store):
+    engine, _path, task = store
+    run = register(engine, task)
+    model = record_model(engine, run)
+    assert model["model_name"] == "Qwen/Qwen4-35B-A3B:featherless-ai"
+    assert model["model_provider"] == "Qwen"
+    assert model["model_revision"] == "featherless-ai"
+    assert model["model_details"] == {"parameter_count": "35B", "active_parameters": "3B"}
+    quant = record_model(engine, run, model_name="Qwen/Qwen4-35B-A3B-ud-Q4_K_M:featherless-ai")
+    assert quant["model_details"]["quantization"] == "Q4_K_M"
+    assert record_model(engine, run) == model
+    explicit = record_model(engine, run, model_name="explicit-model-1", source_event_id="same-source-event")
+    assert explicit["model_name"] == "explicit-model-1"
+    with pytest.raises(provenance.ProvenanceConflictError):
+        record_model(engine, run, model_name="explicit-model-2", source_event_id="same-source-event")
+    with pytest.raises(ValueError):
+        record_model(engine, run, model_name=None, source_event_id="missing-name")
+    with pytest.raises(ValueError):
+        record_model(engine, run, model_name=" ", model_capture_status="partial")
+    unknown = record_model(engine, run, model_name="local-test-model", model_capture_status="partial")
+    assert unknown["model_provider"] is None and unknown["model_revision"] is None
+    assert unknown["model_details"] == {}
+    audit = events.read_events(engine, record_type="provenance_model")
+    assert len(audit) == 4 and "Qwen/Qwen4-35B-A3B:featherless-ai" not in str(audit)
+
+
 def test_opt_in_and_validation(store):
     engine, _path, task = store
     with pytest.raises(PermissionError):

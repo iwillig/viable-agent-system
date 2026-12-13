@@ -318,6 +318,29 @@ class ProvenanceRun(Base):
     created_at: Mapped[float] = mapped_column(REAL)
 
 
+class ProvenanceModel(Base):
+    """Immutable model identity explicitly supplied to a run; details are parsed, not inferred."""
+
+    __tablename__ = "provenance_models"
+    __table_args__ = (
+        UniqueConstraint("run_id", "source_event_id", name="uq_provenance_model_source"),
+        Index("ix_provenance_models_run", "run_id", "observed_at"),
+        CheckConstraint("capture_status IN ('exact', 'partial', 'redacted', 'unavailable')", name="ck_provenance_model_status"),
+        CheckConstraint("capture_status != 'unavailable' OR model_name IS NULL", name="ck_provenance_model_unavailable"),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("provenance_runs.id"))
+    source_event_id: Mapped[str] = mapped_column(Text)
+    model_name: Mapped[str | None] = mapped_column(Text)
+    model_provider: Mapped[str | None] = mapped_column(Text)
+    model_revision: Mapped[str | None] = mapped_column(Text)
+    model_details: Mapped[str] = mapped_column(Text)
+    capture_status: Mapped[str] = mapped_column(Text)
+    observed_at: Mapped[float] = mapped_column(REAL)
+    created_at: Mapped[float] = mapped_column(REAL)
+
+
 class ProvenanceArtifact(Base):
     """Local-only evidence reference or explicitly authorized text snapshot."""
 

@@ -20,16 +20,19 @@ Design (see Phase 1.0 in docs/implementation-plan.md):
 
 from __future__ import annotations
 
-import shutil
 import sqlite3
+import threading
 import time
+from contextlib import closing, nullcontext
 from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
+from filelock import FileLock, Timeout
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import OperationalError
 
 from . import __version__
 
@@ -38,6 +41,14 @@ MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 
 #: Table recording the release that last migrated the database.
 META_TABLE = "vas_meta"
+
+# Alembic's context/op proxies are process-global, even for different DBs.
+_migration_thread_lock = threading.Lock()
+_MIGRATION_LOCK_TIMEOUT = 60
+
+
+class InconsistentSchemaError(RuntimeError):
+    """The schema is ahead of its revision stamp; automatic repair is unsafe."""
 
 
 class NewerSchemaError(RuntimeError):
@@ -133,7 +144,56 @@ def ensure_migrated(engine: Engine, script_dir: Path | None = None) -> str:
     if the database was written by a newer release (fail-closed downgrade
     guard).
     """
-    script_dir = script_dir or MIGRATIONS_DIR
+    db_file = (
+        Path(engine.url.database).resolve()
+        if engine.url.database and engine.url.database != ":memory:"
+        else None
+    )
+    # Resolve aliases to one persistent sidecar. Never unlink it: deleting a
+    # lock file while waiters hold it can create two independent lock owners.
+    file_lock = (
+        FileLock(str(db_file) + ".migrate.lock", timeout=_MIGRATION_LOCK_TIMEOUT)
+        if db_file is not None else nullcontext()
+    )
+    if not _migration_thread_lock.acquire(timeout=_MIGRATION_LOCK_TIMEOUT):
+        raise RuntimeError("Timed out waiting for another migration in this process; retry later.")
+    try:
+        try:
+            with file_lock:
+                return _ensure_migrated_locked(engine, script_dir or MIGRATIONS_DIR, db_file)
+        except Timeout as exc:
+            raise RuntimeError(
+                f"Timed out waiting for migration lock for {db_file}; "
+                "another VAS process may be migrating. Retry later; do not delete the lock file."
+            ) from exc
+    finally:
+        _migration_thread_lock.release()
+
+
+def _inconsistent_schema(db_file: Path | None, current: str | None) -> InconsistentSchemaError:
+    return InconsistentSchemaError(
+        f"Inconsistent schema in {db_file}: recorded revision {current!r} does not match "
+        "existing schema objects. Stop VAS writers and preserve the database and its "
+        "-wal/-shm files; restore a known-good pre-migration backup to a separate path "
+        "and run vas init --db PATH on that copy, or request manual schema recovery "
+        "if no valid backup exists. Do not blindly stamp head or delete tables."
+    )
+
+
+def _backup_database(db_file: Path) -> None:
+    backup = db_file.with_name(db_file.name + ".bak")
+    if backup.exists():
+        backup = db_file.with_name(db_file.name + f".{time.time_ns()}.bak")
+    # Reserve a new file without overwriting an earlier recovery snapshot.
+    with backup.open("xb"):
+        pass
+    # Copy a consistent SQLite snapshot, including committed WAL pages.
+    with closing(sqlite3.connect(db_file.as_uri() + "?mode=ro", uri=True)) as source:
+        with closing(sqlite3.connect(backup)) as target:
+            source.backup(target)
+
+
+def _ensure_migrated_locked(engine: Engine, script_dir: Path, db_file: Path | None) -> str:
     cfg = _alembic_config(str(engine.url), script_dir)
     script = ScriptDirectory.from_config(cfg)
     head = script.get_current_head()
@@ -143,6 +203,10 @@ def ensure_migrated(engine: Engine, script_dir: Path | None = None) -> str:
 
     with engine.connect() as conn:
         current = _db_version(conn)
+        has_schema = conn.execute(text(
+            "SELECT 1 FROM sqlite_master WHERE type='table' "
+            "AND name != 'alembic_version' AND name NOT GLOB 'sqlite_*' LIMIT 1"
+        )).first() is not None
 
     if current is not None and current not in known:
         raise NewerSchemaError(
@@ -153,32 +217,22 @@ def ensure_migrated(engine: Engine, script_dir: Path | None = None) -> str:
     if current == head:
         return head  # no drift: no-op
 
-    # Real migration: back up first — but only when an existing schema is
-    # at stake; a fresh empty file (created by make_engine moments ago)
-    # needs no backup.
-    db_file = Path(engine.url.database) if engine.url.database else None
-    if current is not None and db_file is not None and db_file.exists():
-        shutil.copy2(db_file, db_file.with_name(db_file.name + ".bak"))
+    if current is None and has_schema:
+        raise _inconsistent_schema(db_file, current)
 
-    # Upgrade with a re-check retry: if a concurrent process wins the race
-    # and commits first, our upgrade may fail on already-applied DDL; in
-    # that case re-read the version and treat "now at head" as success.
-    last_exc: Exception | None = None
-    for attempt in range(3):
-        try:
-            command.upgrade(cfg, "head")
-            last_exc = None
-            break
-        except Exception as exc:  # noqa: BLE001 - re-checked below
-            with engine.connect() as conn:
-                now = _db_version(conn)
-            if now == head:
-                last_exc = None  # another process won the race; it committed
-                break
-            last_exc = exc
-            time.sleep(0.2 * (attempt + 1))
-    if last_exc is not None:
-        raise last_exc
+    if has_schema and db_file is not None:
+        _backup_database(db_file)
+
+    # All cooperating migrators hold the same lock, so retrying DDL errors
+    # cannot resolve a race. Refuse conflicting partial schemas explicitly.
+    try:
+        command.upgrade(cfg, "head")
+    except OperationalError as exc:
+        if isinstance(exc.orig, sqlite3.OperationalError) and (
+            "already exists" in str(exc.orig) or "duplicate column name" in str(exc.orig)
+        ):
+            raise _inconsistent_schema(db_file, current) from exc
+        raise
 
     _record_app_version(engine)
     _integrity_checks(engine)

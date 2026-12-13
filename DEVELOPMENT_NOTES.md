@@ -39,6 +39,22 @@ sync machinery (issue #16).
 
 ## Idea log
 
+### 2026-12-13 — Serialize migration; refuse unsafe schema repair
+
+Issue #131 puts migration coordination in the shared database layer, not
+only in a particular entry point. Alembic's process-global proxies require
+a thread lock even for different databases; a per-database file lock keeps
+cooperating processes from entering upgrades together. Retrying DDL is not
+a substitute for coordination: a successful return can hide duplicate
+execution of a migration body.
+
+A schema ahead of its revision stamp is refused with recovery guidance,
+not automatically stamped to head. Table presence does not prove a complete
+migration, so guessing risks data loss. Recovery copies use SQLite's backup
+API to include committed WAL pages and never replace earlier snapshots.
+The subprocess reproduction demonstrated overlapping upgrade bodies, not
+permanent corruption; the earlier corruption evidence was in-process.
+
 ### 2026-12-11 — The execution loop, two-tier storage, and three trackers
 
 The maintainer's framing that now anchors the design (captured in

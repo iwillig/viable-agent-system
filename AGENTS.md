@@ -130,10 +130,12 @@ content is fine.
 Two root-level artifacts track the project's direction over time. Maintain
 both in the same branch → PR as the change they describe.
 
-- `CHANGELOG.md` records notable changes under `## [Unreleased]` until a
-  version cuts (then entries move under the version heading), grouped Added /
-  Changed / Deprecated / Removed / Fixed / Security. Add an entry whenever a
-  change lands that a user or a future agent would want to know about.
+- `CHANGELOG.md` tracks notable changes by the date they landed, newest date
+  first, using ISO 8601 `YYYY-MM-DD` headings under `## [Unreleased]` until a
+  version cuts. Preserve those dates when moving entries under a version
+  heading; record the release date on that heading. Group each date's entries
+  Added / Changed / Deprecated / Removed / Fixed / Security. Add an entry
+  whenever a change lands that a user or a future agent would want to know about.
 - `DEVELOPMENT_NOTES.md` is the high-level record of how we're approaching the
   project: a project summary plus a dated **idea log**. When the maintainer
   explicitly asks for a summary of an idea or decision to be captured, add it

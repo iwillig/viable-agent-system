@@ -49,6 +49,18 @@ constrained tables. Explicit consent and private snapshots are preferable to
 silently copying every prompt/session into remotely projected data. Audit
 rows contain opaque IDs; the provenance row and its event commit together.
 
+### 2026-12-13 — Observed model identity, not model judgments
+
+Issue #142 keeps configured identity (requested alias/ID) separate from
+reported identity (what the runtime or provider actually exposed), scopes
+each fact to an invocation or session, and treats switches/fallbacks as
+appended observations over immutable history. Real Pi and Claude Code logs
+expose model IDs and providers per message, so adapters populate these from
+evidence rather than caller guesses; a switch without an identity is
+recorded as unavailable, never inferred. Options carry only exposed
+inference values with credential-like keys rejected. Still technical
+evidence only: no quality scores or inferred strengths/weaknesses.
+
 ### 2026-12-13 — Serialize migration; refuse unsafe schema repair
 
 Issue #131 puts migration coordination in the shared database layer, not

@@ -202,7 +202,7 @@ def test_upgrade_preserves_existing_task_trace_and_sync_projection(tmp_path):
     engine = db.make_engine(path)
     task = tasks.add_task(engine, "old task")
     trace = traces.add_trace(engine, task["id"], "observation", "old trace")
-    assert db.ensure_migrated(engine) == "0006"
+    assert db.ensure_migrated(engine) == "0007"
     assert tasks.get_task(engine, task["id"]) == task
     assert traces.get_trace(engine, trace["id"]) == trace
     assert path.with_name(path.name + ".bak").exists()

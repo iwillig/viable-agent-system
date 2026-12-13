@@ -1,6 +1,6 @@
 """Declarative models: the single source of truth for the VAS schema (issue #93).
 
-One model per table, mirroring the alembic migration set (0001–0006) exactly:
+One model per table, mirroring the alembic migration set (0001–0007) exactly:
 column types (including ``REAL``), nullability, ``server_default`` s, named
 CHECK/UNIQUE/PK constraints, all named indexes, and foreign keys. The
 migration scripts remain the way the schema is *built*; this module is the
@@ -338,6 +338,35 @@ class ProvenanceModel(Base):
     model_details: Mapped[str] = mapped_column(Text)
     capture_status: Mapped[str] = mapped_column(Text)
     observed_at: Mapped[float] = mapped_column(REAL)
+    created_at: Mapped[float] = mapped_column(REAL)
+
+
+class ProvenanceModelObservation(Base):
+    """One observed model identity/configuration fact; switches append, never rewrite."""
+
+    __tablename__ = "provenance_model_observations"
+    __table_args__ = (
+        UniqueConstraint("run_id", "source_event_id", name="uq_provenance_model_observation_source"),
+        Index("ix_provenance_model_observations_run", "run_id", "observed_at"),
+        CheckConstraint("role IN ('configured', 'reported')", name="ck_provenance_model_observation_role"),
+        CheckConstraint("capture_status IN ('exact', 'partial', 'redacted', 'unavailable')", name="ck_provenance_model_observation_status"),
+        CheckConstraint("capture_status != 'unavailable' OR model_name IS NULL", name="ck_provenance_model_observation_unavailable"),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("provenance_runs.id"))
+    source_event_id: Mapped[str] = mapped_column(Text)
+    role: Mapped[str] = mapped_column(Text)  # configured = requested/alias; reported = runtime/provider-exposed.
+    model_name: Mapped[str | None] = mapped_column(Text)
+    model_provider: Mapped[str | None] = mapped_column(Text)  # Preserved as exposed; aliases stay aliases.
+    model_revision: Mapped[str | None] = mapped_column(Text)
+    capture_status: Mapped[str] = mapped_column(Text)
+    invocation_id: Mapped[str | None] = mapped_column(Text)  # Per-invocation scope; None = session-level.
+    effective_at: Mapped[float | None] = mapped_column(REAL)
+    observed_at: Mapped[float] = mapped_column(REAL)
+    runtime_version: Mapped[str | None] = mapped_column(Text)
+    options: Mapped[str | None] = mapped_column(Text)  # Exposed inference options only; never credentials.
+    source: Mapped[str] = mapped_column(Text)  # Adapter name or manual:<attribution>.
     created_at: Mapped[float] = mapped_column(REAL)
 
 

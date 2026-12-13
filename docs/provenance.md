@@ -85,6 +85,31 @@ name. A replay with a changed name requires a different source event.
 Explicit model captures are technical facts, never automatic
 quality ratings. Raw model identifiers are not included in audit payloads.
 
+### Observed model identity and runtime configuration
+
+`record_model_observation` records one technical model fact against a run
+(issue #142). `role` separates **configured** (requested identifier/alias)
+from **reported** (what the runtime or provider actually exposed); the two
+are never merged, and an alias is preserved as an alias. `invocation_id`
+scopes an observation to a single invocation; `None` means session-level.
+`effective_at` (when the source says it applied) stays distinct from
+`observed_at` (when it was recorded) and is never substituted. Model
+switches and fallbacks **append** observations — run history is immutable.
+
+Optional fields (`model_provider`, `model_revision`, `runtime_version`,
+`options`, `effective_at`) stay `None` when not actually exposed; an
+unavailable identity is recorded as `capture_status="unavailable"` with no
+name, never guessed. `options` carries only actually-exposed inference
+values (for example reasoning effort); credential-like keys
+(`api_key`, `authorization`, `token`, `password`, `secret`, `credential`,
+`cookie`, `auth`) and non-scalar values are rejected. `source` attributes
+every observation: adapters pass their own name (for example `pi-adapter`),
+and manual observations require explicit attribution such as `manual:<who>`.
+The Pi and Claude Code adapters populate reported observations during
+`import_session_trace` (Pi `model_change`/message model entries; Claude
+assistant model and effort fields); `list_model_observations` is the read
+surface. No quality scores or inferred strengths/weaknesses are stored.
+
 ### Native session traces
 
 `session_traces.import_session_trace` reads a local Pi or Claude Code JSONL

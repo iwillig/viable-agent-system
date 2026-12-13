@@ -32,6 +32,7 @@ EXPECTED_TABLES = {
     "monitored_repos",
     "provenance_runs",
     "provenance_models",
+    "provenance_model_observations",
     "provenance_artifacts",
     "provenance_observations",
 }

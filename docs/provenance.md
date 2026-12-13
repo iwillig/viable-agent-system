@@ -85,6 +85,28 @@ name. A replay with a changed name requires a different source event.
 Explicit model captures are technical facts, never automatic
 quality ratings. Raw model identifiers are not included in audit payloads.
 
+### Native session traces
+
+`session_traces.import_session_trace` reads a local Pi or Claude Code JSONL
+session log (read-only; the source file is never modified) and records it
+through the contract: one artifact per session — a reference by default, or
+an authorized snapshot when `allow_content=True` on a private database —
+plus one `trace` observation per runtime-exposed message with its stable
+source event ID, and a summary observation carrying the file SHA-256 and
+entry counts. Re-importing an unchanged file is idempotent; a changed file
+raises `ProvenanceConflictError` from the summary record instead of
+silently replacing evidence. Missing files raise `FileNotFoundError`;
+unknown formats register an `unavailable` artifact and report
+`status="unsupported"`. Malformed/truncated lines are counted, and events
+without a parseable timestamp are skipped and counted — never invented.
+`register_manual_reference` is the generic seam for runtimes without a
+supported log format; `list_session_traces` provides the read/navigation
+surface for a run. Supported formats were verified against local Pi
+(session entries `session`/`message`/…) and Claude Code (`sessionId` +
+`uuid`/`timestamp` entries) layouts; other runtimes and format changes
+must be re-verified before use. Tests use sanitized synthetic fixtures,
+never private transcripts.
+
 ### Observations
 
 `add_observation` records a unique `(run_id, source_event_id)` with kind

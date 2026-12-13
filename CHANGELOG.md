@@ -31,6 +31,10 @@ the audit trail of *what* changed.
   Explicit model-name records retain the supplied identifier and parse
   recognized size, active-count, and quantization details without inferring
   missing metadata. Runtime collectors and evidence exports remain follow-up work.
+- Native session trace import (`session_traces`): Pi and Claude Code JSONL
+  session logs register as provenance artifacts and trace observations with
+  stable source event IDs, idempotent re-import, change-detecting summaries,
+  and honest reporting of missing/unsupported/malformed sources (issue #141).
 
 ### 2026-12-12
 

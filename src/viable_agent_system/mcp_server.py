@@ -10,6 +10,7 @@ stdout (the stdout-purity property is the guard).
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 import anyio
@@ -29,11 +30,27 @@ server = MCPServer(
 )
 
 
+# Serialises first-access migration across the server's concurrent tool
+# calls: alembic's EnvironmentContext keeps global state, so two in-process
+# upgrades racing on a fresh database can leave a stale version stamp with
+# the schema ahead, bricking every later call (issue #129).
+_migrate_lock = threading.Lock()
+
+
 def _engine():
-    """Resolve the database like the CLI does (flag > VAS_DB > config)."""
+    """Resolve the database like the CLI does (flag > VAS_DB > config).
+
+    Migrates on first access (lazy migrate-on-first-access, as the CLI
+    does), so tools work against a fresh database without `vas init`
+    first (issue #129). The migration runs under a lock so concurrent
+    first calls serialise instead of racing.
+    """
     resolved = resolve()
     resolved.db_path.parent.mkdir(parents=True, exist_ok=True)
-    return db.make_engine(resolved.db_path)
+    engine = db.make_engine(resolved.db_path)
+    with _migrate_lock:
+        db.ensure_migrated(engine)
+    return engine
 
 
 @server.tool(name="vas_task_list", description="List tasks, optionally filtered by status.")

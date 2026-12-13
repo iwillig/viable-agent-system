@@ -10,6 +10,7 @@ import os
 import select
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable
 from typing import Any
@@ -276,3 +277,71 @@ def test_task_add_over_the_wire(tmp_path):
     assert called["result"].get("isError") is not True
     rows = tasks.list_tasks(db.make_engine(path))
     assert any(row["title"] == "wire-created" for row in rows)
+
+
+def test_tools_bootstrap_unmigrated_database(monkeypatch, tmp_path):
+    """Regression (issue #129): _engine() must migrate on first access.
+
+    Every other test seeds via `vas init` first, so the unmigrated path was
+    never exercised: against a fresh database every tool call failed with
+    `no such table: tasks`.
+    """
+    path = tmp_path / "fresh.db"
+    monkeypatch.setenv("VAS_DB", str(path))
+    assert not path.exists()
+    task = mcp_server.vas_task_add("fresh-db task", priority=1)["task"]
+    assert task["status"] == "todo"
+    listed = mcp_server.vas_task_list()
+    assert any(row["title"] == "fresh-db task" for row in listed["tasks"])
+
+
+def test_task_list_over_the_wire_on_fresh_database(tmp_path):
+    """Same regression over the wire: the first tools/call bootstraps."""
+    path = tmp_path / "fresh-wire.db"
+    responses = _stdio_session(
+        path,
+        [
+            json.dumps(INITIALIZE),
+            json.dumps(INITIALIZED),
+            json.dumps(
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                 "params": {"name": "vas_task_list", "arguments": {}}}
+            ),
+        ],
+    )
+    called = next(r for r in responses if r.get("id") == 2)
+    assert called["result"].get("isError") is not True
+    assert _payload(called)["tasks"] == []
+
+
+def test_concurrent_first_calls_on_fresh_database(monkeypatch, tmp_path):
+    """Regression (issue #129): concurrent tool calls on a fresh database.
+
+    The MCP server serves tool calls concurrently; without serialisation,
+    two first calls race inside ensure_migrated. The loser can leave the
+    database with a stale alembic stamp while the schema is ahead, and
+    every later call then fails on already-created tables — bricking the
+    database.
+    """
+    path = tmp_path / "fresh-race.db"
+    monkeypatch.setenv("VAS_DB", str(path))
+    errors: list[BaseException] = []
+
+    def add(i: int) -> None:
+        try:
+            mcp_server.vas_task_add(f"race-{i}")
+        except BaseException as exc:  # noqa: BLE001 - reported below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=add, args=(i,)) for i in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert not errors, f"concurrent first calls failed: {errors}"
+    # The database must end usable: every write committed, no bricking.
+    listed = mcp_server.vas_task_list()
+    assert {row["title"] for row in listed["tasks"]} == {
+        f"race-{i}" for i in range(4)
+    }

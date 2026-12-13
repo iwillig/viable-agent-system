@@ -76,7 +76,9 @@ the audit trail of *what* changed.
 
 - The MCP server migrates the database on first access, so its tools work
   against a fresh database without running `vas init` first; previously
-  every tool call failed with `no such table: tasks` (issue #129).
+  every tool call failed with `no such table: tasks`. The migration is
+  serialised across the server's concurrent tool calls, which otherwise
+  raced and could leave a fresh database unusable (issue #129).
 - Sync preserves the remote issue's status on first ingest instead of
   filing closed issues as `todo`, and one failing record no longer
   aborts the whole pass: it is counted and logged as a

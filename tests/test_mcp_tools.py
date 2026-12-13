@@ -10,6 +10,7 @@ import os
 import select
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable
 from typing import Any
@@ -311,3 +312,36 @@ def test_task_list_over_the_wire_on_fresh_database(tmp_path):
     called = next(r for r in responses if r.get("id") == 2)
     assert called["result"].get("isError") is not True
     assert _payload(called)["tasks"] == []
+
+
+def test_concurrent_first_calls_on_fresh_database(monkeypatch, tmp_path):
+    """Regression (issue #129): concurrent tool calls on a fresh database.
+
+    The MCP server serves tool calls concurrently; without serialisation,
+    two first calls race inside ensure_migrated. The loser can leave the
+    database with a stale alembic stamp while the schema is ahead, and
+    every later call then fails on already-created tables — bricking the
+    database.
+    """
+    path = tmp_path / "fresh-race.db"
+    monkeypatch.setenv("VAS_DB", str(path))
+    errors: list[BaseException] = []
+
+    def add(i: int) -> None:
+        try:
+            mcp_server.vas_task_add(f"race-{i}")
+        except BaseException as exc:  # noqa: BLE001 - reported below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=add, args=(i,)) for i in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert not errors, f"concurrent first calls failed: {errors}"
+    # The database must end usable: every write committed, no bricking.
+    listed = mcp_server.vas_task_list()
+    assert {row["title"] for row in listed["tasks"]} == {
+        f"race-{i}" for i in range(4)
+    }

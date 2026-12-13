@@ -20,7 +20,8 @@ from sqlalchemy import insert, select
 from sqlalchemy.engine import Engine
 
 from . import events
-from .models import ProvenanceArtifact, ProvenanceModel, ProvenanceObservation, ProvenanceRun
+from .models import (ProvenanceArtifact, ProvenanceModel, ProvenanceModelObservation,
+                     ProvenanceObservation, ProvenanceRun)
 from .ulid import new_ulid
 
 CONTRACT_VERSION = 1
@@ -241,6 +242,104 @@ def _parse_model_details(model_name: str) -> dict[str, Any]:
         elif re.fullmatch(r"(?i)a\d+b", token) and index:
             details["active_parameters"] = token[1:-1] + "B"
     return details
+
+
+_CREDENTIAL_KEY = re.compile(
+    r"(api[_-]?key|authorization|token|password|secret|credential|cookie|auth)", re.IGNORECASE)
+
+
+def _clean_options(options: Any) -> dict[str, Any] | None:
+    """Keep only scalar, non-credential option values; reject everything else."""
+    if options is None:
+        return None
+    if not isinstance(options, dict):
+        raise ValueError("options must be a JSON object or None")
+    cleaned: dict[str, Any] = {}
+    for key, value in options.items():
+        if not isinstance(key, str) or _CREDENTIAL_KEY.search(key):
+            raise ValueError("options must not contain credentials or authorization values")
+        if value is not None and not isinstance(value, (str, int, float, bool)):
+            raise ValueError("option values must be scalars")
+        cleaned[key] = value
+    return cleaned
+
+
+def record_model_observation(
+    engine: Engine, run_id: str, *, role: str, model_capture_status: str,
+    observed_at: float, consent: bool = False, model_name: str | None = None,
+    source_event_id: str | None = None, invocation_id: str | None = None,
+    effective_at: float | None = None, model_provider: str | None = None,
+    model_revision: str | None = None, runtime_version: str | None = None,
+    options: dict[str, Any] | None = None, source: str = "manual",
+) -> dict[str, Any]:
+    """Record one observed model identity/configuration fact against a run.
+
+    ``role`` separates configured (requested/alias) from reported
+    (runtime/provider-exposed) identity; providers stay as exposed and
+    aliases stay aliases. ``invocation_id`` scopes an observation to one
+    invocation; None means session-level. Switching models or falling back
+    appends new observations — earlier history is immutable. Adapters pass
+    their own ``source``; manual observations require attribution such as
+    ``manual:<who>``. Options carry only actually-exposed inference values;
+    credential-like keys are rejected.
+    """
+    _consent(consent)
+    _require_run(engine, run_id)
+    if role not in ("configured", "reported"):
+        raise ValueError("role must be 'configured' or 'reported'")
+    _status(model_capture_status)
+    if model_capture_status == "unavailable":
+        if model_name is not None:
+            raise ValueError("unavailable observation must not contain a model name")
+    else:
+        _text(model_name or "", "model_name")
+    _timestamp(observed_at, "observed_at")
+    _timestamp(effective_at, "effective_at")
+    if source_event_id is not None:
+        _text(source_event_id, "source_event_id")
+    if invocation_id is not None:
+        _text(invocation_id, "invocation_id")
+    _text(source, "source")
+    if source == "manual":
+        raise ValueError("manual observations require attribution, e.g. manual:<who>")
+    for name, value in (("model_provider", model_provider), ("model_revision", model_revision),
+                        ("runtime_version", runtime_version)):
+        if value is not None:
+            _text(value, name)
+    cleaned = _clean_options(options)
+    provider, revision = model_provider, model_revision
+    if model_name is not None and (provider is None or revision is None):
+        parsed_provider, parsed_revision = _split_model_name(model_name)
+        provider = provider or parsed_provider
+        revision = revision or parsed_revision
+    encoded = (json.dumps(cleaned, sort_keys=True, separators=(",", ":"), allow_nan=False)
+               if cleaned is not None else None)
+    identity = source_event_id or hashlib.sha256(json.dumps(
+        [role, model_name, provider, revision, invocation_id, observed_at, effective_at,
+         runtime_version, source, encoded], sort_keys=True, default=str).encode("utf-8")).hexdigest()
+    values = dict(run_id=run_id, source_event_id=f"obs:{identity}", role=role,
+                  model_name=model_name, model_provider=provider, model_revision=revision,
+                  capture_status=model_capture_status, invocation_id=invocation_id,
+                  effective_at=effective_at, observed_at=observed_at,
+                  runtime_version=runtime_version, options=encoded, source=source)
+    row = _store(engine, ProvenanceModelObservation,
+                 dict(run_id=run_id, source_event_id=values["source_event_id"]),
+                 values, "provenance_model_observation")
+    row["options"] = json.loads(row["options"]) if row["options"] is not None else None
+    return row
+
+
+def list_model_observations(engine: Engine, run_id: str) -> list[dict[str, Any]]:
+    """Read surface for a run's model observations, oldest observation first."""
+    with engine.connect() as conn:
+        rows = conn.execute(select(ProvenanceModelObservation)
+                            .where(ProvenanceModelObservation.run_id == run_id)
+                            .order_by(ProvenanceModelObservation.observed_at,
+                                      ProvenanceModelObservation.id)).mappings().all()
+    result = [dict(row) for row in rows]
+    for row in result:
+        row["options"] = json.loads(row["options"]) if row["options"] is not None else None
+    return result
 
 
 def add_observation(

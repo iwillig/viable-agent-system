@@ -65,6 +65,7 @@ def _epoch(value: Any) -> float | None:
 def _parse_session(path: Path, runtime: str) -> dict[str, Any]:
     session_id: str | None = None
     events: list[tuple[str, float | None]] = []
+    models: list[dict[str, Any]] = []
     malformed = 0
     entries = 0
     with path.open(encoding="utf-8", errors="replace") as handle:
@@ -84,14 +85,49 @@ def _parse_session(path: Path, runtime: str) -> dict[str, Any]:
             if runtime == PI:
                 if session_id is None and record.get("type") == "session":
                     session_id = record.get("id")
+                elif record.get("type") == "model_change" and record.get("id"):
+                    models.append({
+                        "source_event_id": f"model-change:{record['id']}",
+                        "model_name": str(record["modelId"]) if record.get("modelId") else None,
+                        "provider": record.get("provider") if isinstance(record.get("provider"), str) else None,
+                        "invocation_id": None,
+                        "observed_at": _epoch(record.get("timestamp")),
+                        "options": None,
+                    })
                 elif record.get("type") == "message" and record.get("id"):
                     events.append((str(record["id"]), _epoch(record.get("timestamp"))))
+                    message = record.get("message")
+                    if isinstance(message, dict) and message.get("model"):
+                        provider = message.get("provider")
+                        models.append({
+                            "source_event_id": f"message-model:{record['id']}",
+                            "model_name": str(message["model"]),
+                            "provider": provider if isinstance(provider, str) else None,
+                            "invocation_id": str(record["id"]),
+                            "observed_at": _epoch(record.get("timestamp")),
+                            "options": None,
+                        })
             else:
                 if session_id is None and record.get("sessionId"):
                     session_id = str(record["sessionId"])
                 if record.get("uuid"):
                     events.append((str(record["uuid"]), _epoch(record.get("timestamp"))))
-    return {"session_id": session_id, "events": events, "malformed": malformed, "entries": entries}
+                    if record.get("type") == "assistant":
+                        message = record.get("message")
+                        if isinstance(message, dict) and message.get("model"):
+                            options: dict[str, Any] = {}
+                            if isinstance(record.get("effort"), str):
+                                options["reasoning_effort"] = record["effort"]
+                            models.append({
+                                "source_event_id": f"message-model:{record['uuid']}",
+                                "model_name": str(message["model"]),
+                                "provider": None,
+                                "invocation_id": str(record["uuid"]),
+                                "observed_at": _epoch(record.get("timestamp")),
+                                "options": options or None,
+                            })
+    return {"session_id": session_id, "events": events, "models": models,
+            "malformed": malformed, "entries": entries}
 
 
 def import_session_trace(
@@ -118,8 +154,9 @@ def import_session_trace(
             source_uri=uri, media_type=_MEDIA_TYPE, consent=consent,
         )
         return {"status": "unsupported", "runtime": None, "session_id": None,
-                "artifact": artifact, "observations": 0, "entries": 0,
-                "malformed_lines": 0, "events_without_timestamp": 0, "snapshot": False}
+                "artifact": artifact, "observations": 0, "model_observations": 0,
+                "entries": 0, "malformed_lines": 0, "events_without_timestamp": 0,
+                "model_events_without_timestamp": 0, "snapshot": False}
     parsed = _parse_session(session_path, runtime)
     session_id = parsed["session_id"]
     if session_id is None:
@@ -128,9 +165,10 @@ def import_session_trace(
             source_uri=uri, media_type=_MEDIA_TYPE, consent=consent,
         )
         return {"status": "no-session-id", "runtime": runtime, "session_id": None,
-                "artifact": artifact, "observations": 0, "entries": parsed["entries"],
+                "artifact": artifact, "observations": 0, "model_observations": 0,
+                "entries": parsed["entries"],
                 "malformed_lines": parsed["malformed"], "events_without_timestamp": 0,
-                "snapshot": False}
+                "model_events_without_timestamp": 0, "snapshot": False}
     content = session_path.read_text(encoding="utf-8") if allow_content else None
     artifact = provenance.add_artifact(
         engine, run_id, f"session:{session_id}", capture_status="exact" if content is not None else "partial",
@@ -149,6 +187,31 @@ def import_session_trace(
                 payload={"runtime": runtime, "source": "native-session-log"}, consent=consent,
             )
             captured += 1
+    adapter = f"{runtime}-adapter"
+    model_captured = 0
+    models_without_timestamp = 0
+    for item in parsed["models"]:
+        if item["observed_at"] is None:
+            models_without_timestamp += 1
+            continue
+        if item["model_name"] is None:
+            # The runtime exposed a switch/fallback without an identity:
+            # record the gap, never guess a name.
+            provenance.record_model_observation(
+                engine, run_id, role="reported", model_capture_status="unavailable",
+                observed_at=item["observed_at"], consent=consent,
+                source_event_id=item["source_event_id"], source=adapter,
+            )
+        else:
+            provenance.record_model_observation(
+                engine, run_id, role="reported", model_capture_status="exact",
+                model_name=item["model_name"], model_provider=item["provider"],
+                observed_at=item["observed_at"], consent=consent,
+                source_event_id=item["source_event_id"],
+                invocation_id=item["invocation_id"], options=item["options"],
+                source=adapter,
+            )
+        model_captured += 1
     summary = provenance.add_observation(
         engine, run_id, f"summary:{session_id}", "trace", capture_status="exact",
         observed_at=session_path.stat().st_mtime, artifact_id=artifact["id"],
@@ -158,8 +221,11 @@ def import_session_trace(
     )
     return {"status": "imported", "runtime": runtime, "session_id": session_id,
             "artifact": artifact, "summary_observation": summary, "observations": captured,
+            "model_observations": model_captured,
             "entries": parsed["entries"], "malformed_lines": parsed["malformed"],
-            "events_without_timestamp": without_timestamp, "snapshot": content is not None}
+            "events_without_timestamp": without_timestamp,
+            "model_events_without_timestamp": models_without_timestamp,
+            "snapshot": content is not None}
 
 
 def register_manual_reference(

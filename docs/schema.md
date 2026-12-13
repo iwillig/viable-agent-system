@@ -240,11 +240,13 @@ All primary IDs are TEXT ULIDs. SQL triggers reject UPDATE/DELETE.
 | `provenance_artifacts` | `id` PK; `run_id` FK; `source_artifact_id` (unique within run); `capture_status`; nullable `source_uri`; `media_type`; nullable `content` and `sha256`; REAL `created_at`. Exact artifacts require retained content; unavailable artifacts forbid content. |
 | `provenance_observations` | `id` PK; `run_id` FK; `source_event_id` (unique within run); `kind`; `capture_status`; REAL `observed_at`; nullable REAL `effective_at`; nullable `invocation_id`; nullable `artifact_id` FK; nullable JSON TEXT `payload`. The interface requires same-run artifact links. |
 | `provenance_models` | `id` PK; `run_id` FK; `source_event_id` (unique within run); nullable `model_name`, `model_provider`, `model_revision`; JSON TEXT `model_details`; `capture_status`; REAL `observed_at`, `created_at`. Unavailable model identity forbids a name. Parsed details never replace the exact supplied name. |
+| `provenance_model_observations` | `id` PK; `run_id` FK; `source_event_id` (unique within run); `role` (configured/reported); nullable `model_name`, `model_provider`, `model_revision`, `invocation_id`, `effective_at`, `runtime_version`, JSON TEXT `options`; `capture_status`; `source` (adapter or manual attribution); REAL `observed_at`, `created_at`. Unavailable observations forbid a name; options reject credential-like keys at the API. |
 
 Coverage values are exact/partial/redacted/unavailable. Kinds are
 trace/model/prompt/skill/outcome/lifecycle. Unless marked nullable above,
 columns are NOT NULL. Indexes cover runs by `(task_id, created_at)` and
-observations and explicit model records by `(run_id, observed_at)`. Source uniqueness constraints also
+observations, explicit model records, and model observations by
+`(run_id, observed_at)`. Source uniqueness constraints also
 index replay identities. Artifact reads omit content by default. Audit
 records reference opaque VAS IDs, not raw evidence.
 
@@ -261,6 +263,8 @@ Alembic, configured against the sqlalchemy engine used by `vas init`:
 - Migration `0005` adds `monitored_repos` for Phase 5.2 repository
   monitoring.
 - Migration `0006` adds local run provenance and immutability triggers.
+- Migration `0007` adds `provenance_model_observations` (observed model
+  identity and runtime configuration) with immutability triggers.
 - Re-running `vas init` is idempotent (upgrade head is a no-op when current).
 - `sqlalchemy` and `alembic` are added to the Pipfile in issue #31 (neither
   is present today). Alembic is pure Python and follows SQLAlchemy's

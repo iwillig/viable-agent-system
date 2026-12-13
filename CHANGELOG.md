@@ -35,6 +35,12 @@ the audit trail of *what* changed.
   session logs register as provenance artifacts and trace observations with
   stable source event IDs, idempotent re-import, change-detecting summaries,
   and honest reporting of missing/unsupported/malformed sources (issue #141).
+- Observed model identity capture (`provenance_model_observations`,
+  migration 0007): configured vs reported model identity, invocation and
+  effective-time scope, exposed-only inference options with credential
+  rejection, adapter attribution, and append-only switches/fallbacks;
+  Pi and Claude Code adapters populate them during session import
+  (issue #142).
 
 ### 2026-12-12
 

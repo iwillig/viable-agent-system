@@ -41,6 +41,9 @@ the audit trail of *what* changed.
   rejection, adapter attribution, and append-only switches/fallbacks;
   Pi and Claude Code adapters populate them during session import
   (issue #142).
+- Opt-in prompt snapshot API preserves ordered layers, content digests and
+  activation metadata; configured local UTF-8 files can be captured as
+  partial evidence (issue #143).
 
 ### 2026-12-12
 

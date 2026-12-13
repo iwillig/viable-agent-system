@@ -62,6 +62,42 @@ service-verified content digest. Empty text is a valid retained snapshot.
 Do not call an incomplete effective system prompt exact merely because one
 visible layer was captured completely.
 
+### Prompt snapshots
+
+`prompt_snapshots.record_snapshot` records ordered UTF-8 text layers and an
+activation against a run. Supply a stable source event ID, observation time,
+`kind` (`configured` or `observed`), capture status, and ordered dictionaries
+containing `source`, `role`, and `content`. Invocation and effective time are
+optional; neither is inferred. Observed means the caller witnessed the supplied
+layers, not that hidden provider instructions are known. Configured layers
+cannot claim an exact effective prompt. `unavailable` has no layers;
+`redacted` means the caller already redacted the content, not that the API
+sanitizes it. Exact coverage claims require independent source evidence.
+
+Each layer digest is SHA-256 of the stored text encoded as UTF-8, without
+normalizing bytes or line endings; redacted content hashes the redacted text.
+Identical content and status within a run reuse an artifact while each
+activation retains its own ordered source and role metadata. Artifact and
+activation writes and their audit events commit together. Replaying the same
+source event with different data raises a conflict. `list_snapshots` returns
+metadata, not content; authorized `get_artifact(..., include_content=True)`
+reads the retained layer. Audit events never include layer content or source.
+
+Every write requires `consent=True`; nonempty layers also require
+`allow_content=True` and an owner-only POSIX database and sidecars. The
+caller must sanitize sensitive source identifiers and redact content before
+capture. `capture_configured_files` accepts ordered local UTF-8 file paths,
+reads their bytes strictly and records a **partial configured** snapshot. It
+requires explicit authorization before opening files. It does not establish
+which file was actually used by a runtime or capture provider-hidden layers.
+`import_pi_system_messages` optionally reads Pi version 3 JSONL system
+messages after explicit consent and checks that the session ID matches the run.
+It records text messages as partial observed layers at their source timestamps;
+it does not claim they include all provider instructions, and it rejects
+unsupported formats or system messages without text, ID, or timestamp. No
+Claude prompt importer is provided. No prompt content is projected to GitHub
+by this feature.
+
 ### Explicit model identity
 
 `record_model` captures the actual model identifier rather than relying on

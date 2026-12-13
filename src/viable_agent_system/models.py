@@ -1,6 +1,6 @@
 """Declarative models: the single source of truth for the VAS schema (issue #93).
 
-One model per table, mirroring the alembic migration set (0001–0005) exactly:
+One model per table, mirroring the alembic migration set (0001–0006) exactly:
 column types (including ``REAL``), nullability, ``server_default`` s, named
 CHECK/UNIQUE/PK constraints, all named indexes, and foreign keys. The
 migration scripts remain the way the schema is *built*; this module is the
@@ -10,7 +10,8 @@ and the drift gate in ``tests/test_models.py`` have something to diff.
 Not represented here (they live only in the migrations, by design):
 
 - The ``events`` append-only triggers (``events_no_update`` /
-  ``events_no_delete``) — DDL that declarative metadata cannot express.
+  ``events_no_delete``) and provenance immutability triggers — DDL that
+  declarative metadata cannot express.
 - ``vas_meta``'s ``app_version`` rows — data, not schema.
 
 Keep this module and the migrations in sync: if you change one, the drift
@@ -289,3 +290,74 @@ class MonitoredRepo(Base):
 
     repo: Mapped[str] = mapped_column(Text, primary_key=True)
     added_at: Mapped[float] = mapped_column(REAL)
+
+
+class ProvenanceRun(Base):
+    """Immutable task attempt with a namespaced native session identity."""
+
+    __tablename__ = "provenance_runs"
+    __table_args__ = (
+        UniqueConstraint("source_namespace", "session_id", "attempt_id", name="uq_provenance_run_source"),
+        CheckConstraint("relationship IN ('continuation', 'subagent')", name="ck_provenance_run_relationship"),
+        CheckConstraint("(parent_run_id IS NULL) = (relationship IS NULL)", name="ck_provenance_run_parent"),
+        Index("ix_provenance_runs_task", "task_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id"))
+    source_namespace: Mapped[str] = mapped_column(Text)  # Opaque caller-defined namespace; no raw evidence.
+    session_id: Mapped[str] = mapped_column(Text)  # Adapter identity: never treat a bare ID as globally unique.
+    attempt_id: Mapped[str] = mapped_column(Text)  # Stable across retries: not a fresh ID on every import.
+    agent: Mapped[str] = mapped_column(Text)
+    agent_version: Mapped[str | None] = mapped_column(Text)
+    adapter_version: Mapped[str] = mapped_column(Text)
+    contract_version: Mapped[int] = mapped_column(Integer)
+    parent_run_id: Mapped[str | None] = mapped_column(ForeignKey("provenance_runs.id"))
+    relationship: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[float | None] = mapped_column(REAL)
+    created_at: Mapped[float] = mapped_column(REAL)
+
+
+class ProvenanceArtifact(Base):
+    """Local-only evidence reference or explicitly authorized text snapshot."""
+
+    __tablename__ = "provenance_artifacts"
+    __table_args__ = (
+        UniqueConstraint("run_id", "source_artifact_id", name="uq_provenance_artifact_source"),
+        CheckConstraint("capture_status IN ('exact', 'partial', 'redacted', 'unavailable')", name="ck_provenance_artifact_status"),
+        CheckConstraint("capture_status != 'exact' OR content IS NOT NULL", name="ck_provenance_artifact_exact"),
+        CheckConstraint("capture_status != 'unavailable' OR content IS NULL", name="ck_provenance_artifact_unavailable"),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("provenance_runs.id"))
+    source_artifact_id: Mapped[str] = mapped_column(Text)
+    capture_status: Mapped[str] = mapped_column(Text)
+    source_uri: Mapped[str | None] = mapped_column(Text)
+    media_type: Mapped[str] = mapped_column(Text)
+    content: Mapped[str | None] = mapped_column(Text)
+    sha256: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[float] = mapped_column(REAL)
+
+
+class ProvenanceObservation(Base):
+    """Immutable source event, including unknown or incomplete evidence."""
+
+    __tablename__ = "provenance_observations"
+    __table_args__ = (
+        UniqueConstraint("run_id", "source_event_id", name="uq_provenance_observation_source"),
+        CheckConstraint("capture_status IN ('exact', 'partial', 'redacted', 'unavailable')", name="ck_provenance_observation_status"),
+        CheckConstraint("kind IN ('trace', 'model', 'prompt', 'skill', 'outcome', 'lifecycle')", name="ck_provenance_observation_kind"),
+        Index("ix_provenance_observations_run", "run_id", "observed_at"),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("provenance_runs.id"))
+    source_event_id: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)
+    capture_status: Mapped[str] = mapped_column(Text)
+    observed_at: Mapped[float] = mapped_column(REAL)
+    effective_at: Mapped[float | None] = mapped_column(REAL)
+    invocation_id: Mapped[str | None] = mapped_column(Text)
+    artifact_id: Mapped[str | None] = mapped_column(ForeignKey("provenance_artifacts.id"))
+    payload: Mapped[str | None] = mapped_column(Text)

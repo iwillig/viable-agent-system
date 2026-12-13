@@ -227,6 +227,26 @@ issue #30). Local, user-controlled, queryable; never projected.
 | `task_id` | TEXT NULL → `tasks(id)` | |
 | `created_at` | REAL NOT NULL | |
 
+### Provenance (contract v1)
+
+Migration `0006` adds three local-only, immutable tables. The complete
+identity, capture, API, privacy, and retention rules live in the
+[run provenance contract](provenance.md); these are not remote task fields.
+All primary IDs are TEXT ULIDs. SQL triggers reject UPDATE/DELETE.
+
+| Table | Columns and constraints |
+| --- | --- |
+| `provenance_runs` | `id` PK; `task_id` FK; `source_namespace`, `session_id`, `attempt_id` (unique tuple); `agent`; nullable `agent_version`; `adapter_version`; INTEGER `contract_version`; nullable `parent_run_id` self-FK plus nullable `relationship` (both present or absent, continuation/subagent); nullable REAL `started_at`; REAL `created_at`. |
+| `provenance_artifacts` | `id` PK; `run_id` FK; `source_artifact_id` (unique within run); `capture_status`; nullable `source_uri`; `media_type`; nullable `content` and `sha256`; REAL `created_at`. Exact artifacts require retained content; unavailable artifacts forbid content. |
+| `provenance_observations` | `id` PK; `run_id` FK; `source_event_id` (unique within run); `kind`; `capture_status`; REAL `observed_at`; nullable REAL `effective_at`; nullable `invocation_id`; nullable `artifact_id` FK; nullable JSON TEXT `payload`. The interface requires same-run artifact links. |
+
+Coverage values are exact/partial/redacted/unavailable. Kinds are
+trace/model/prompt/skill/outcome/lifecycle. Unless marked nullable above,
+columns are NOT NULL. Indexes cover runs by `(task_id, created_at)` and
+observations by `(run_id, observed_at)`. Source uniqueness constraints also
+index replay identities. Artifact reads omit content by default. Audit
+records reference opaque VAS IDs, not raw evidence.
+
 ## Migrations (D6)
 
 Alembic, configured against the sqlalchemy engine used by `vas init`:
@@ -239,6 +259,7 @@ Alembic, configured against the sqlalchemy engine used by `vas init`:
   `template_steps` for Phase 4.1.
 - Migration `0005` adds `monitored_repos` for Phase 5.2 repository
   monitoring.
+- Migration `0006` adds local run provenance and immutability triggers.
 - Re-running `vas init` is idempotent (upgrade head is a no-op when current).
 - `sqlalchemy` and `alembic` are added to the Pipfile in issue #31 (neither
   is present today). Alembic is pure Python and follows SQLAlchemy's

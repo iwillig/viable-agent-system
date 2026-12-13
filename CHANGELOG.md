@@ -21,6 +21,11 @@ the audit trail of *what* changed.
 
 ### Added
 
+- Opt-in local run provenance contract and Python storage interface:
+  immutable runs, evidence artifacts, and source observations with
+  idempotent registration, same-transaction audit events, explicit capture
+  gaps, consent gates, and restricted raw snapshots (issue #140).
+  Runtime collectors and evidence exports remain follow-up work.
 - MCP tool surface on `vas mcp`: thirteen tools over stdio — task queue
   and task reads, event tail, pathology alerts, VSM health, reflected
   schema, lessons, plus task add/update/claim/release/complete and trace

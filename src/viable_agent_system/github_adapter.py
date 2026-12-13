@@ -144,6 +144,9 @@ class GitHubClient:
     def list_remote(self) -> list[RemoteSnapshot]:
         snapshots = []
         for issue in self._repo.get_issues(state="all"):
+            # GitHub's issues listing includes PRs; monitor those separately.
+            if issue.pull_request is not None:
+                continue
             labels = _label_names(issue.labels)
             snapshots.append(
                 RemoteSnapshot(

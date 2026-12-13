@@ -42,6 +42,12 @@ the audit trail of *what* changed.
   Pi and Claude Code adapters populate them during session import
   (issue #142).
 
+#### Fixed
+
+- GitHub task ingestion excludes pull requests from issue listings;
+  dedicated PR monitoring is unchanged. Existing PR-derived tasks and
+  mappings are retained, not automatically removed (issue #137).
+
 ### 2026-12-12
 
 #### Added

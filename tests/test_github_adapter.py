@@ -5,6 +5,8 @@ fake pygithub objects (issues/comments/repos) so the whole RemoteClient
 implementation is tested offline.
 """
 
+from types import SimpleNamespace
+
 import pytest
 from click.testing import CliRunner
 
@@ -12,6 +14,7 @@ from viable_agent_system import db, github_adapter, sync, tasks
 from viable_agent_system.cli import main
 from viable_agent_system.github_adapter import (
     GitHubClient,
+    GitHubPullSource,
     labels_to_priority,
     priority_to_labels,
     state_to_status,
@@ -32,13 +35,14 @@ class FakeComment:
 
 
 class FakeIssue:
-    def __init__(self, number, title, state="open", labels=(), updated_at="t0", comments=()):
+    def __init__(self, number, title, state="open", labels=(), updated_at="t0", comments=(), pull_request=None):
         self.number = number
         self.title = title
         self.state = state
         self.labels = [FakeLabel(name) for name in labels]
         self.updated_at = updated_at
         self.comments = list(comments)
+        self.pull_request = pull_request
         self.edits: list[dict] = []
 
     def get_comments(self):
@@ -163,6 +167,73 @@ def test_list_remote_snapshots():
     snapshots = {snapshot.remote_id: snapshot for snapshot in client.list_remote()}
     assert snapshots[1].fields["priority"] == 1
     assert snapshots[2].fields["status"] == "done"
+
+
+@pytest.fixture()
+def mixed_repo():
+    return FakeRepo([
+        FakeIssue(1, "open issue", labels=["priority:p1"]),
+        FakeIssue(2, "closed issue", state="closed", labels=["priority:p3"]),
+        FakeIssue(3, "open PR", pull_request=SimpleNamespace(url="pull/3")),
+        FakeIssue(4, "closed PR", state="closed", pull_request=SimpleNamespace(url="pull/4")),
+    ])
+
+
+def test_list_remote_excludes_pull_requests(mixed_repo):
+    snapshots = {s.remote_id: s for s in _client(mixed_repo).list_remote()}
+    assert set(snapshots) == {1, 2}
+    assert snapshots[1].fields == {"title": "open issue", "priority": 1, "status": "todo"}
+    assert snapshots[2].fields == {"title": "closed issue", "priority": 3, "status": "done"}
+
+
+def test_list_remote_with_only_pull_requests_is_empty(mixed_repo):
+    repo = FakeRepo([mixed_repo.issues[3], mixed_repo.issues[4]])
+    assert _client(repo).list_remote() == []
+
+
+def test_ingest_excludes_new_pr_tasks_and_preserves_existing_ones(engine, mixed_repo):
+    db_engine = db.make_engine(engine)
+    old_pr = tasks.add_task(db_engine, "historical PR-derived task")
+    sync.upsert_sync_state(
+        db_engine, old_pr["id"], remote_id=3, last_synced_version=0, last_remote_etag="t0",
+    )
+    old_mapping = sync.get_sync_state(db_engine, old_pr["id"])
+    client = _client(mixed_repo)
+
+    created = sync.ingest_new_remote(db_engine, client)
+    assert len(created) == 2
+    imported = {row["title"]: row for row in tasks.list_tasks(db_engine) if row["id"] in created}
+    assert set(imported) == {"open issue", "closed issue"}
+    assert imported["open issue"]["status"] == "todo"
+    assert imported["closed issue"]["status"] == "done"
+    assert {row["remote_id"] for row in sync.all_sync_state(db_engine)} == {1, 2, 3}
+    assert tasks.get_task(db_engine, old_pr["id"]) == old_pr
+    assert sync.get_sync_state(db_engine, old_pr["id"]) == old_mapping
+    assert sync.ingest_new_remote(db_engine, client) == []
+    assert len(tasks.list_tasks(db_engine)) == 3
+    assert mixed_repo.created == []
+    assert all(issue.edits == [] for issue in mixed_repo.issues.values())
+    db_engine.dispose()
+
+
+def test_pull_source_still_lists_open_closed_and_merged_prs(monkeypatch):
+    pulls = [
+        SimpleNamespace(number=number, title=f"PR {number}", state=state,
+                        merged=merged, updated_at="t1", head=SimpleNamespace(sha="abc"))
+        for number, state, merged in [(1, "open", False), (2, "closed", False), (3, "closed", True)]
+    ]
+    calls = []
+
+    def get_pulls(**kwargs):
+        calls.append(kwargs)
+        return pulls
+
+    source = GitHubPullSource.__new__(GitHubPullSource)
+    monkeypatch.setattr(source, "_repo", SimpleNamespace(get_pulls=get_pulls), raising=False)
+    snapshots = source.list_pulls("owner/repo")
+    assert [s.number for s in snapshots] == [1, 2, 3]
+    assert [s.state for s in snapshots] == ["open", "closed", "merged"]
+    assert calls == [{"state": "all", "sort": "updated", "direction": "desc"}]
 
 
 def test_adapter_satisfies_remote_client_surface():

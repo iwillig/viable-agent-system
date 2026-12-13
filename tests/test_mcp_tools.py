@@ -276,3 +276,38 @@ def test_task_add_over_the_wire(tmp_path):
     assert called["result"].get("isError") is not True
     rows = tasks.list_tasks(db.make_engine(path))
     assert any(row["title"] == "wire-created" for row in rows)
+
+
+def test_tools_bootstrap_unmigrated_database(monkeypatch, tmp_path):
+    """Regression (issue #129): _engine() must migrate on first access.
+
+    Every other test seeds via `vas init` first, so the unmigrated path was
+    never exercised: against a fresh database every tool call failed with
+    `no such table: tasks`.
+    """
+    path = tmp_path / "fresh.db"
+    monkeypatch.setenv("VAS_DB", str(path))
+    assert not path.exists()
+    task = mcp_server.vas_task_add("fresh-db task", priority=1)["task"]
+    assert task["status"] == "todo"
+    listed = mcp_server.vas_task_list()
+    assert any(row["title"] == "fresh-db task" for row in listed["tasks"])
+
+
+def test_task_list_over_the_wire_on_fresh_database(tmp_path):
+    """Same regression over the wire: the first tools/call bootstraps."""
+    path = tmp_path / "fresh-wire.db"
+    responses = _stdio_session(
+        path,
+        [
+            json.dumps(INITIALIZE),
+            json.dumps(INITIALIZED),
+            json.dumps(
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                 "params": {"name": "vas_task_list", "arguments": {}}}
+            ),
+        ],
+    )
+    called = next(r for r in responses if r.get("id") == 2)
+    assert called["result"].get("isError") is not True
+    assert _payload(called)["tasks"] == []

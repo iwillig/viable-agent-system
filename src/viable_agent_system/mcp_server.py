@@ -30,10 +30,17 @@ server = MCPServer(
 
 
 def _engine():
-    """Resolve the database like the CLI does (flag > VAS_DB > config)."""
+    """Resolve the database like the CLI does (flag > VAS_DB > config).
+
+    Migrates on first access (lazy migrate-on-first-access, as the CLI
+    does), so tools work against a fresh database without `vas init`
+    first (issue #129).
+    """
     resolved = resolve()
     resolved.db_path.parent.mkdir(parents=True, exist_ok=True)
-    return db.make_engine(resolved.db_path)
+    engine = db.make_engine(resolved.db_path)
+    db.ensure_migrated(engine)
+    return engine
 
 
 @server.tool(name="vas_task_list", description="List tasks, optionally filtered by status.")

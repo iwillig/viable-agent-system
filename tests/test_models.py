@@ -30,6 +30,10 @@ EXPECTED_TABLES = {
     "template_plans",
     "template_steps",
     "monitored_repos",
+    "provenance_runs",
+    "provenance_models",
+    "provenance_artifacts",
+    "provenance_observations",
 }
 
 

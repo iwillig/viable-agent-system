@@ -34,6 +34,16 @@ System 3\*, an audit job that checks System 3's control does not
 crush System 1. Beer's own 1984 paper describes 5 systems. 3\*
 comes from the literature that followed.
 
+## Technical provenance
+
+Runs capture technical evidence for later human or downstream assessment,
+not automatic model ratings. The [run provenance contract](provenance.md)
+separates a task, a task attempt, a native session, immutable artifacts, and
+source observations. It records explicit capture gaps and consent; raw
+prompt/session evidence stays local and outside remote task projection.
+Runtime collectors and model/prompt/skill payloads build on this contract
+rather than treating ReAct commentary as native-session evidence.
+
 ## Recursion
 
 Beer's recursion theorem says every system is itself a viable system

@@ -184,9 +184,9 @@ def _backup_database(db_file: Path) -> None:
     backup = db_file.with_name(db_file.name + ".bak")
     if backup.exists():
         backup = db_file.with_name(db_file.name + f".{time.time_ns()}.bak")
-    # Reserve a new file without overwriting an earlier recovery snapshot.
-    with backup.open("xb"):
-        pass
+    # Backups may contain authorized provenance snapshots: reserve a private
+    # file without overwriting an earlier recovery snapshot.
+    backup.touch(mode=0o600, exist_ok=False)
     # Copy a consistent SQLite snapshot, including committed WAL pages.
     with closing(sqlite3.connect(db_file.as_uri() + "?mode=ro", uri=True)) as source:
         with closing(sqlite3.connect(backup)) as target:

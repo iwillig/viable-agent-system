@@ -17,10 +17,11 @@ import hashlib
 import json
 import time
 import uuid as uuid_module
+from contextlib import nullcontext
 from typing import Any
 
 from sqlalchemy import insert, select
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 from .models import Event
 
@@ -68,7 +69,7 @@ def head_hash(conn) -> str:
 
 
 def append_event(
-    engine: Engine,
+    engine: Engine | Connection,
     type: str,
     *,
     record_type: str | None = None,
@@ -81,13 +82,15 @@ def append_event(
     """Append one event. Returns the stored row as a dict.
 
     ``uuid``, ``seq``, ``prev_hash``, and ``created_at`` are filled here;
-    callers supply the meaning (``type``, links, ``payload``).
+    callers supply the meaning (``type``, links, ``payload``). Passing an
+    existing Connection joins the caller's transaction without committing
+    it; callers must acquire their write lock before reading the chain.
     """
     event_uuid = str(uuid_module.uuid4())
     ts = time.time() if created_at is None else created_at
     payload_json = json.dumps(payload, sort_keys=True, default=str) if payload is not None else None
 
-    with engine.begin() as conn:
+    with (nullcontext(engine) if isinstance(engine, Connection) else engine.begin()) as conn:
         prev = head_hash(conn)
         conn.execute(
             insert(Event).values(

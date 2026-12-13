@@ -11,6 +11,7 @@ import time
 import pytest
 from click.testing import CliRunner
 from sqlalchemy import text
+from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy.exc import IntegrityError
@@ -98,21 +99,16 @@ def test_init_is_idempotent(runner, init_db):
     assert f"schema {bundled_head()}" in again.output
 
 
-def test_second_migration_version_applies_cleanly(init_db):
-    """A database stamped at 0001 upgrades through all current revisions."""
-    engine, db_path = init_db
-    # Simulate a database left at the baseline by an older release.
-    all_current_tables = (
-        EXPECTED_TABLES | {"template_plans", "template_steps", "monitored_repos"}
-    )
-    with engine.begin() as conn:
-        for table in sorted(all_current_tables):
-            conn.execute(text(f"DROP TABLE IF EXISTS {table}"))
-        conn.execute(text("DELETE FROM alembic_version"))
-        conn.execute(text("INSERT INTO alembic_version(version_num) VALUES ('0001')"))
+def test_second_migration_version_applies_cleanly(tmp_path):
+    """A real 0001 database upgrades through all current revisions."""
+    db_path = tmp_path / "baseline.db"
+    cfg = db._alembic_config(f"sqlite:///{db_path}", db.MIGRATIONS_DIR)
+    command.upgrade(cfg, "0001")
+    engine = db.make_engine(db_path)
     version = db.ensure_migrated(engine)
     assert version == bundled_head()
     assert EXPECTED_TABLES <= _table_names(engine)
+    engine.dispose()
 
 
 # --- acceptance: indexes ------------------------------------------------------

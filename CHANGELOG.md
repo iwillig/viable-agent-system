@@ -6,10 +6,11 @@ human_reviewed: false
 
 # Changelog
 
-Notable changes to the Viable Agent System, newest first. Entries live under
-`## [Unreleased]` until a version cuts, then move under the version heading.
-Groupings follow [Keep a Changelog](https://keepachangelog.com/): Added,
-Changed, Deprecated, Removed, Fixed, Security.
+Notable changes to the Viable Agent System, newest date first. Track changes
+by the date they landed using ISO 8601 `YYYY-MM-DD` headings. Entries remain
+unreleased until a version cuts; the release date is recorded separately on
+the version heading. Groupings follow [Keep a Changelog](https://keepachangelog.com/):
+Added, Changed, Deprecated, Removed, Fixed, Security.
 
 Add an entry whenever a change lands that a user or a future agent would want
 to know about — a new feature, a decision that changes direction, or a removed
@@ -19,7 +20,21 @@ the audit trail of *what* changed.
 
 ## [Unreleased]
 
-### Added
+### 2026-12-13
+
+#### Added
+
+- Opt-in local run provenance contract and Python storage interface:
+  immutable runs, evidence artifacts, and source observations with
+  idempotent registration, same-transaction audit events, explicit capture
+  gaps, consent gates, and restricted raw snapshots (issue #140).
+  Explicit model-name records retain the supplied identifier and parse
+  recognized size, active-count, and quantization details without inferring
+  missing metadata. Runtime collectors and evidence exports remain follow-up work.
+
+### 2026-12-12
+
+#### Added
 
 - MCP tool surface on `vas mcp`: thirteen tools over stdio — task queue
   and task reads, event tail, pathology alerts, VSM health, reflected
@@ -40,19 +55,8 @@ the audit trail of *what* changed.
   CLI reference, configuration, concepts, TUI, MCP server status, and
   troubleshooting (issue #101).
 - `viable_agent_system.models`: SQLAlchemy 2.0 declarative models for all 15 migrated tables, now the single source of truth alembic compares against (`target_metadata` wired into `migrations/env.py`), plus a drift-gate test that fails when models and migrations disagree (issue #93).
-- Project-local Symbolic derived queries for observed call-site facts and Python lexical call-site grouping, with explicit partial-coverage semantics (issue #89).
-- Project-local `symbolic-tools` MCP setup and scan configuration, with documented Python extraction coverage caveats (issue #86).
-- Pi Qwen prompt now lists the available Symbolic MCP tools, requires a complete Symbolic-first lookup for repository code tasks, and is linked at `.pi/SYSTEM.md`.
-- Qwen responses now include requested code and useful usage examples, with prompt-evaluation cases for code examples and concise non-code answers.
 
-- Vision document (`docs/vision.md`) and a committed PDF (`docs/vision.pdf`)
-  formalizing the execution loop, the VSM mapping, the three-component
-  architecture, the two-tier storage model, and the tracker integrations
-  (issue #19, PR #20).
-- `CHANGELOG.md` and `DEVELOPMENT_NOTES.md`, plus an AGENTS.md section
-  describing how to maintain them (issue #21).
-
-### Changed
+#### Changed
 
 - TUI and manual speak plain language: alerts strip and alerts screen
   (`d`) instead of "algedonic"/"deviation log", activity feed instead of
@@ -72,21 +76,8 @@ the audit trail of *what* changed.
   field arguments now touches `version`/`updated_at` instead of raising a
   misleading `KeyError` (no test depended on the old path).
 
-### Fixed
+#### Fixed
 
-- Sync repairs untouched version-0 imports that remain `todo` despite a
-  closed remote record and an unchanged remote timestamp. The repair folds
-  only status, records an import event, and preserves normal local-edit
-  and conflict handling without writing remotely (issue #136).
-- Database migration now serializes across threads and processes, including
-  concurrent first startup. Partial schemas fail with recovery guidance
-  instead of retrying conflicting DDL. Pre-migration backups include
-  committed WAL data and preserve earlier snapshots (issue #131).
-- The MCP server migrates the database on first access, so its tools work
-  against a fresh database without running `vas init` first; previously
-  every tool call failed with `no such table: tasks`. The migration is
-  serialised across the server's concurrent tool calls, which otherwise
-  raced and could leave a fresh database unusable (issue #129).
 - Sync preserves the remote issue's status on first ingest instead of
   filing closed issues as `todo`, and one failing record no longer
   aborts the whole pass: it is counted and logged as a
@@ -99,6 +90,42 @@ the audit trail of *what* changed.
   error (exit 2) instead of hanging forever on Textual's stdin driver; the
   CLI fuzz property can no longer trip this in CI (issue #98).
 - SQLite startup now retries transient busy/locked errors while enabling WAL, with a five-second bound (issue #91).
+
+### 2026-12-11
+
+#### Added
+
+- Project-local Symbolic derived queries for observed call-site facts and Python lexical call-site grouping, with explicit partial-coverage semantics (issue #89).
+- Project-local `symbolic-tools` MCP setup and scan configuration, with documented Python extraction coverage caveats (issue #86).
+- Pi Qwen prompt now lists the available Symbolic MCP tools, requires a complete Symbolic-first lookup for repository code tasks, and is linked at `.pi/SYSTEM.md`.
+- Qwen responses now include requested code and useful usage examples, with prompt-evaluation cases for code examples and concise non-code answers.
+
+#### Fixed
+
+- Database migration now serializes across threads and processes, including
+  concurrent first startup. Partial schemas fail with recovery guidance
+  instead of retrying conflicting DDL. Pre-migration backups include
+  committed WAL data and preserve earlier snapshots (issue #131).
+- The MCP server migrates the database on first access, so its tools work
+  against a fresh database without running `vas init` first; previously
+  every tool call failed with `no such table: tasks`. The migration is
+  serialised across the server's concurrent tool calls, which otherwise
+  raced and could leave a fresh database unusable (issue #129).
+- Sync repairs untouched version-0 imports that remain `todo` despite a
+  closed remote record and an unchanged remote timestamp. The repair folds
+  only status, records an import event, and preserves normal local-edit
+  and conflict handling without writing remotely (issue #136).
+
+### 2026-12-10
+
+#### Added
+
+- Vision document (`docs/vision.md`) and a committed PDF (`docs/vision.pdf`)
+  formalizing the execution loop, the VSM mapping, the three-component
+  architecture, the two-tier storage model, and the tracker integrations
+  (issue #19, PR #20).
+- `CHANGELOG.md` and `DEVELOPMENT_NOTES.md`, plus an AGENTS.md section
+  describing how to maintain them (issue #21).
 
 ### Notes
 

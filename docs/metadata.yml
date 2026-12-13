@@ -26,3 +26,4 @@ sections:
   - agent-execution-research.md
   - implementation-plan.md
   - schema.md
+  - provenance.md

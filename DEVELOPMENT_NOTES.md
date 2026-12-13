@@ -27,17 +27,27 @@ engineer's policy (S5). The core reframe: VAS is an **execution system**, and
 the Viable System Model is the framework that tells us what its control loop
 needs in order to be viable.
 
-Current state (2026-12-11): the package is a skeleton (a CLI and a minimal MCP
-stdio server; no tools registered yet). The documentation is the main
-deliverable and is in good shape — design (VSM), planning (tasks / traces /
-lessons / facts), technical architecture, sync design (leases + optimistic
-concurrency + event log), and a vision document tying it together. Four
-research documents (issue #18) ground the design in the literature. There is
-no product code beyond the skeleton yet; the next build step is the data model
-and task CRUD (Phase 1 of the vision roadmap), then agent identity and the
-sync machinery (issue #16).
+Current state (2026-12-13): the Python CLI and MCP server expose the local
+SQLite task graph and its audit/trace surfaces. Migration-backed models and
+offline tests support the implementation. The provenance foundation (#140)
+adds opt-in immutable run, artifact, and observation storage. Native runtime
+collectors, model/prompt capture, evidence manifests, and later skill capture
+remain follow-ups (#141–#145); the foundation does not automatically collect
+sessions or judge model quality.
 
 ## Idea log
+
+### 2026-12-13 — Capture provenance, not model judgments
+
+The maintainer wants technical evidence that humans and downstream processes
+can relate to observed outcomes, not generated model strengths/weaknesses.
+Issue #140 separates task attempts from native sessions, and immutable source
+observations from ReAct commentary. Unknown runtime facts stay unknown;
+changing evidence gets a new source identity rather than overwriting history.
+Raw evidence shares the Appendix's local-only policy but uses dedicated
+constrained tables. Explicit consent and private snapshots are preferable to
+silently copying every prompt/session into remotely projected data. Audit
+rows contain opaque IDs; the provenance row and its event commit together.
 
 ### 2026-12-13 — Serialize migration; refuse unsafe schema repair
 

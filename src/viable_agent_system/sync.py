@@ -218,7 +218,18 @@ def sync_record(engine: Engine, client: RemoteClient, task_id: str) -> str:
     local_changed = task["version"] > (state["last_synced_version"] or 0)
     remote_moved = snapshot.updated_at != state["last_remote_etag"] or bool(new_changes)
 
-    if not remote_moved:
+    # Pre-#123 ingest stored closed issues as untouched todo records while
+    # saving the correct remote etag. Repair only that initial baseline;
+    # local edits and richer statuses must retain normal sync semantics.
+    repair_legacy_status = (
+        not remote_moved
+        and task["status"] == "todo"
+        and task["version"] == 0
+        and state["last_synced_version"] == 0
+        and snapshot.fields.get("status") == "done"
+    )
+
+    if not remote_moved and not repair_legacy_status:
         if local_changed:
             token = client.push(state["remote_id"], _project_fields(task), version=task["version"])
             upsert_sync_state(
@@ -260,7 +271,8 @@ def sync_record(engine: Engine, client: RemoteClient, task_id: str) -> str:
 
     # Remote-only: fold the remote's field view into the record.
     _log_remote_changes(engine, task_id, new_changes, logged)
-    folded = _foldable(engine, task_id, snapshot.fields)
+    fields = {"status": "done"} if repair_legacy_status else snapshot.fields
+    folded = _foldable(engine, task_id, fields)
     if folded:
         tasks.update_task(engine, task_id, writer="sync", **folded)
     current = tasks.get_task(engine, task_id)

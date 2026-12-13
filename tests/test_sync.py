@@ -212,6 +212,105 @@ def test_inbound_dedup_by_change_id(engine, remote):
     assert sync.sync_record(engine, remote, task["id"]) == "noop"
 
 
+# --- legacy imports (#136) -----------------------------------------------------------------
+
+
+@pytest.fixture()
+def legacy_closed_import(engine, remote):
+    """Reproduce pre-#123 ingest: correct remote baseline, incorrect todo."""
+    task = tasks.add_task(engine, "legacy import", writer="sync")
+    remote_id = remote.remote_new({"title": task["title"], "priority": 2, "status": "done"})
+    sync.upsert_sync_state(
+        engine, task["id"], remote_id=remote_id,
+        last_synced_version=0, last_remote_etag="t0",
+    )
+    return task, remote_id
+
+
+def test_legacy_closed_import_repaired_without_remote_writes(
+    engine, remote, legacy_closed_import, monkeypatch,
+):
+    task, remote_id = legacy_closed_import
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("legacy repair must not mutate the remote")
+
+    for name in ("push", "create", "close"):
+        monkeypatch.setattr(remote, name, forbidden)
+
+    assert sync.sync_record(engine, remote, task["id"]) == "imported"
+    repaired = tasks.get_task(engine, task["id"])
+    assert repaired is not None
+    assert repaired["status"] == "done"
+    assert repaired["version"] == 1
+    state = sync.get_sync_state(engine, task["id"])
+    assert state is not None
+    assert state["last_synced_version"] == 1
+    assert state["last_remote_etag"] == "t0"
+    assert remote.records[remote_id]["updated_at"] == "t0"
+    rows = events.read_events(engine, record_id=task["id"])
+    imported = [row for row in rows if row["type"] == "sync.imported"]
+    assert len(imported) == 1
+    assert imported[0]["writer"] == "sync"
+    assert json.loads(imported[0]["payload"]) == {"folded": ["status"], "changes": []}
+    assert any(row["type"] == "task.status_changed" and row["writer"] == "sync" for row in rows)
+    assert events.verify_chain(engine) == []
+
+    assert sync.sync_record(engine, remote, task["id"]) == "noop"
+    assert tasks.get_task(engine, task["id"]) == repaired
+    assert sync.get_sync_state(engine, task["id"]) == state
+    assert events.read_events(engine, record_id=task["id"]) == rows
+
+
+def test_legacy_repair_only_folds_status(engine, remote, legacy_closed_import):
+    task, remote_id = legacy_closed_import
+    remote.records[remote_id]["fields"].update(title="different title", priority=1)
+    assert sync.sync_record(engine, remote, task["id"]) == "imported"
+    repaired = tasks.get_task(engine, task["id"])
+    assert repaired is not None
+    assert repaired["title"] == task["title"]
+    assert repaired["priority"] == task["priority"]
+    assert repaired["status"] == "done"
+
+
+@pytest.mark.parametrize("status", ["todo", "in_progress", "blocked", "needs_review", "done"])
+def test_legacy_repair_preserves_synced_local_edits(engine, remote, legacy_closed_import, status):
+    task, _remote_id = legacy_closed_import
+    edited = tasks.update_task(engine, task["id"], status=status)
+    sync.upsert_sync_state(engine, task["id"], last_synced_version=edited["version"])
+    assert sync.sync_record(engine, remote, task["id"]) == "noop"
+    assert tasks.get_task(engine, task["id"]) == edited
+    assert remote.pushes == []
+
+
+def test_legacy_repair_preserves_unsynced_local_change(engine, remote, legacy_closed_import):
+    task, remote_id = legacy_closed_import
+    edited = tasks.update_task(engine, task["id"], title="local change")
+    # Preserve the ordinary unchanged-etag push rule, not an inbound repair.
+    assert sync.sync_record(engine, remote, task["id"]) == "pushed"
+    assert tasks.get_task(engine, task["id"]) == edited
+    assert remote.pushes[0][1]["title"] == "local change"
+    assert remote.records[remote_id]["fields"]["status"] == "todo"
+
+
+@pytest.mark.parametrize("remote_status", ["todo", "in_progress", None])
+def test_legacy_repair_requires_closed_remote(engine, remote, legacy_closed_import, remote_status):
+    task, remote_id = legacy_closed_import
+    remote.records[remote_id]["fields"]["status"] = remote_status
+    assert sync.sync_record(engine, remote, task["id"]) == "noop"
+    assert tasks.get_task(engine, task["id"]) == task
+    assert remote.pushes == []
+
+
+def test_legacy_repair_requires_known_zero_baseline(engine, remote):
+    task = tasks.add_task(engine, "missing baseline")
+    remote_id = remote.remote_new({"title": task["title"], "status": "done"})
+    sync.upsert_sync_state(engine, task["id"], remote_id=remote_id, last_remote_etag="t0")
+    assert sync.sync_record(engine, remote, task["id"]) == "noop"
+    assert tasks.get_task(engine, task["id"]) == task
+    assert remote.pushes == []
+
+
 # --- new remote records --------------------------------------------------------------------
 
 

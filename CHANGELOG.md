@@ -74,6 +74,10 @@ the audit trail of *what* changed.
 
 ### Fixed
 
+- Database migration now serializes across threads and processes, including
+  concurrent first startup. Partial schemas fail with recovery guidance
+  instead of retrying conflicting DDL. Pre-migration backups include
+  committed WAL data and preserve earlier snapshots (issue #131).
 - The MCP server migrates the database on first access, so its tools work
   against a fresh database without running `vas init` first; previously
   every tool call failed with `no such table: tasks`. The migration is

@@ -10,6 +10,7 @@ pandoc-include = "*"
 sphinx = "*"
 myst-parser = "*"
 alembic = "*"
+filelock = "*"
 platformdirs = "*"
 viable-agent-system = {path = ".", editable = true}
 

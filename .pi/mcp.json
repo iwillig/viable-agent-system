@@ -1,0 +1,11 @@
+{
+  "$schema": "https://pi.dev/schemas/mcp.schema.json",
+  "mcpServers": {
+    "vas": {
+      "command": "pipenv",
+      "args": ["run", "vas", "mcp"],
+      "cwd": ".",
+      "description": "viable-agent-system: task queue, event log, pathology alerts, VSM health, database schema, and lessons over the project database"
+    }
+  }
+}

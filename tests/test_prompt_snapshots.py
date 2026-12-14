@@ -85,6 +85,25 @@ def test_pi_system_import_is_partial_scoped_and_idempotent(run, tmp_path):
         prompt_snapshots.import_pi_system_messages(engine, run_id, path, consent=True, allow_content=True)
 
 
+def test_pi_import_rolls_back_earlier_activation_on_later_conflict(run, tmp_path):
+    from sqlalchemy import func, select
+    from viable_agent_system.models import ProvenanceArtifact
+    engine, run_id = run
+    path = tmp_path / "session.jsonl"
+    def message(identifier, content):
+        return {"type": "message", "id": identifier, "timestamp": "2026-12-13T01:00:00Z",
+                "message": {"role": "system", "content": content}}
+    header = {"type": "session", "version": 3, "id": "s"}
+    path.write_text("\n".join(json.dumps(r) for r in [header, message("m2", "old")]) + "\n")
+    prior = prompt_snapshots.import_pi_system_messages(engine, run_id, path, consent=True, allow_content=True)
+    path.write_text("\n".join(json.dumps(r) for r in [header, message("m1", "new"), message("m2", "changed")]) + "\n")
+    with pytest.raises(provenance.ProvenanceConflictError):
+        prompt_snapshots.import_pi_system_messages(engine, run_id, path, consent=True, allow_content=True)
+    assert prompt_snapshots.list_snapshots(engine, run_id) == prior
+    with engine.connect() as conn:
+        assert conn.execute(select(func.count()).select_from(ProvenanceArtifact)).scalar_one() == 1
+
+
 def test_snapshot_audit_failure_rolls_back(run, monkeypatch):
     from sqlalchemy import func, select
     from viable_agent_system import events
@@ -115,6 +134,40 @@ def test_pi_import_rejects_unsupported_or_incomplete_records(run, tmp_path):
     with pytest.raises(ValueError, match="timestamp"):
         prompt_snapshots.import_pi_system_messages(engine, run_id, path, consent=True, allow_content=True)
     assert prompt_snapshots.list_snapshots(engine, run_id) == []
+
+
+def test_file_capture_rejects_before_reading_without_consent(run, tmp_path, monkeypatch):
+    from pathlib import Path
+    engine, run_id = run
+    path = tmp_path / "private.md"
+    path.write_text("sensitive")
+    def forbidden(*args, **kwargs):
+        raise AssertionError("file was read without authorization")
+    monkeypatch.setattr(Path, "read_bytes", forbidden)
+    with pytest.raises(PermissionError):
+        prompt_snapshots.capture_configured_files(engine, run_id, source_event_id="e", observed_at=1,
+                                                  files=[(path, "system")], allow_content=True)
+    with pytest.raises(PermissionError):
+        prompt_snapshots.capture_configured_files(engine, run_id, source_event_id="e", observed_at=1,
+                                                  files=[(path, "system")], consent=True)
+    with pytest.raises(KeyError):
+        prompt_snapshots.capture_configured_files(engine, "missing", source_event_id="e", observed_at=1,
+                                                  files=[(path, "system")], consent=True, allow_content=True)
+    with pytest.raises(ValueError):
+        prompt_snapshots.capture_configured_files(engine, run_id, source_event_id="", observed_at=1,
+                                                  files=[(path, "system")], consent=True, allow_content=True)
+    assert prompt_snapshots.list_snapshots(engine, run_id) == []
+
+
+def test_source_reference_and_snapshot_content_do_not_enter_audit(run):
+    from viable_agent_system import events
+    engine, run_id = run
+    snapshot = prompt_snapshots.record_snapshot(engine, run_id, source_event_id="safe", observed_at=1,
+        kind="observed", capture_status="partial", layers=[{"source": "private-source", "role": "system", "content": "secret-prompt"}],
+        consent=True, allow_content=True)
+    assert "secret-prompt" not in str(snapshot)
+    audit = str(events.read_events(engine))
+    assert "secret-prompt" not in audit and "private-source" not in audit
 
 
 def test_snapshot_consent_and_unknown_layers(run):

@@ -3,11 +3,12 @@
 import hashlib
 import json
 import time
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import insert, select
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 from . import events, provenance
 from .session_traces import _epoch
@@ -19,7 +20,8 @@ def record_snapshot(engine: Engine, run_id: str, *, source_event_id: str,
                     observed_at: float, kind: str, capture_status: str,
                     layers: list[dict[str, Any]], consent: bool = False,
                     allow_content: bool = False, invocation_id: str | None = None,
-                    effective_at: float | None = None) -> dict[str, Any]:
+                    effective_at: float | None = None,
+                    _connection: Connection | None = None) -> dict[str, Any]:
     """Record ordered UTF-8 text layers and their activation as one transaction."""
     provenance._consent(consent)
     provenance._require_run(engine, run_id)
@@ -57,8 +59,9 @@ def record_snapshot(engine: Engine, run_id: str, *, source_event_id: str,
         digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
         prepared.append((layer["source"], layer["role"], content, digest))
     event_id = "prompt-snapshot:" + source_event_id
-    with engine.begin() as conn:
-        conn.exec_driver_sql("BEGIN IMMEDIATE")
+    with (nullcontext(_connection) if _connection is not None else engine.begin()) as conn:
+        if _connection is None:
+            conn.exec_driver_sql("BEGIN IMMEDIATE")
         entries = []
         for source, role, content, digest in prepared:
             key = "prompt-content:" + digest + ":" + capture_status
@@ -104,6 +107,13 @@ def capture_configured_files(engine: Engine, run_id: str, *, source_event_id: st
     if allow_content is not True:
         raise PermissionError("Prompt content requires allow_content=True")
     provenance._private_database(engine)
+    provenance._require_run(engine, run_id)
+    provenance._text(source_event_id, "source_event_id")
+    provenance._timestamp(observed_at, "observed_at")
+    if observed_at is None:
+        raise ValueError("observed_at is required")
+    if invocation_id is not None:
+        provenance._text(invocation_id, "invocation_id")
     if not files:
         raise ValueError("at least one configured file is required")
     layers = []
@@ -155,12 +165,14 @@ def import_pi_system_messages(engine: Engine, run_id: str, path: str | Path, *,
         if not isinstance(record.get("id"), str) or not record["id"] or timestamp is None or not isinstance(message.get("content"), str):
             raise ValueError("Pi system message requires an ID, timestamp and text content")
         captures.append((record["id"], timestamp, message["content"]))
-    return [record_snapshot(engine, run_id, source_event_id="pi-system:" + event_id,
-                            observed_at=timestamp, kind="observed", capture_status="partial",
-                            layers=[{"source": session_path.as_uri() + "#" + event_id,
-                                     "role": "system", "content": content}],
-                            consent=consent, allow_content=allow_content)
-            for event_id, timestamp, content in captures]
+    with engine.begin() as conn:
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+        return [record_snapshot(engine, run_id, source_event_id="pi-system:" + event_id,
+                                observed_at=timestamp, kind="observed", capture_status="partial",
+                                layers=[{"source": session_path.as_uri() + "#" + event_id,
+                                         "role": "system", "content": content}],
+                                consent=consent, allow_content=allow_content, _connection=conn)
+                for event_id, timestamp, content in captures]
 
 
 def list_snapshots(engine: Engine, run_id: str) -> list[dict[str, Any]]:

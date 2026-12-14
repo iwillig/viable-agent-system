@@ -77,7 +77,11 @@ sanitizes it. Exact coverage claims require independent source evidence.
 Each layer digest is SHA-256 of the stored text encoded as UTF-8, without
 normalizing bytes or line endings; redacted content hashes the redacted text.
 Identical content and status within a run reuse an artifact while each
-activation retains its own ordered source and role metadata. Artifact and
+activation retains its own ordered source and role metadata. Deduplication
+is deliberately run-scoped: artifacts belong to their run, so separate runs
+each retain their own copy and no cross-run record can be re-pointed at a
+shared blob. A global content-addressed store is a separate design decision,
+not part of this contract. Artifact and
 activation writes and their audit events commit together. Replaying the same
 source event with different data raises a conflict. `list_snapshots` returns
 metadata, not content; authorized `get_artifact(..., include_content=True)`

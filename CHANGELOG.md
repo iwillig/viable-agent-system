@@ -20,6 +20,19 @@ the audit trail of *what* changed.
 
 ## [Unreleased]
 
+### 2026-12-15
+
+#### Added
+
+- Run provenance outcome links and evidence manifest (`evidence`):
+  immutable completed/failed/cancelled outcomes with caller-supplied check
+  results (command, exit code, evidence pointer), a schema-versioned
+  default-safe JSON manifest joining outcomes with session-trace,
+  model-observation, prompt-snapshot, and artifact references, and a
+  human-readable evidence index. Skills are reported as explicitly
+  not-captured. New read surfaces: `vas provenance runs`/`manifest` and
+  the `vas_provenance_manifest` MCP tool (issue #144).
+
 ### 2026-12-13
 
 #### Added

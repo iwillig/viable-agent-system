@@ -268,4 +268,33 @@ Registration, artifact, and observation calls return the stored row (artifact
 results omit content). Invalid inputs raise `ValueError`, missing task/run
 references raise `KeyError`, and conflicting source replays raise
 `ProvenanceConflictError`. A missing/cross-run artifact link is `ValueError`.
-There is no new CLI/MCP surface in this foundational slice; #144 adds it.
+There is no new CLI/MCP surface in this foundational slice; the outcome
+and manifest surfaces below (#144) add it.
+
+## Outcomes and the evidence manifest (#144)
+
+`evidence.record_outcome` links a run to an observed completion, failure,
+or cancellation: a state plus caller-supplied check results (command, exit
+code, optional expected exit code and evidence pointer). States outside
+`completed/failed/cancelled` are rejected rather than guessed, and an
+agent's statement never substitutes for an observed check result. Outcomes
+are immutable observations (`kind="outcome"`); multiple attempts and
+failed/cancelled runs are retained, and replays with different data raise
+`ProvenanceConflictError`.
+
+`evidence.export_manifest(engine, run_id)` returns a schema-versioned
+(`manifest_schema_version: 1`) JSON manifest joining the run identity,
+outcomes, native session-trace references, model observations, prompt
+snapshot metadata, and artifact metadata. It is default-safe: references,
+digests, timestamps, and capture statuses only — never raw artifact or
+prompt content, which stays behind `provenance.get_artifact` with its
+explicit permission gates. Missing evidence is visible in the `gaps`
+summary, and skills are reported as explicitly **not captured** (until
+#145), never as absent. The manifest is never projected to remote
+trackers. `evidence.render_index` produces a concise human-readable index
+reporting facts and coverage without assessing model strengths,
+weaknesses, or output quality.
+
+Read surfaces: `vas provenance runs <task-id>` lists a task's attempts;
+`vas provenance manifest <run-id>` prints the index (or `--json` for the
+manifest); the MCP server exposes `vas_provenance_manifest`.

@@ -690,6 +690,49 @@ def sync_status(db_flag):
 
 
 @main.group()
+def provenance():
+    """Inspect captured run provenance (facts only; no quality judgments)."""
+
+
+@provenance.command("runs")
+@click.argument("task_id")
+@click.option("--db", "db_flag", default=None)
+def provenance_runs(task_id, db_flag):
+    """List provenance runs registered for a task."""
+    from . import provenance as prov
+
+    engine = _task_engine(db_flag)
+    rows = prov.list_runs(engine, task_id)
+    if not rows:
+        click.echo("(no provenance runs)")
+        return
+    for row in rows:
+        click.echo(f"{row['id']}  agent={row['agent']}  session={row['session_id']}  "
+                   f"attempt={row['attempt_id']}  started_at={row['started_at']}")
+
+
+@provenance.command("manifest")
+@click.argument("run_id")
+@click.option("--json", "as_json", is_flag=True, help="Emit the schema-versioned JSON manifest.")
+@click.option("--db", "db_flag", default=None)
+def provenance_manifest(run_id, as_json, db_flag):
+    """Show a run's evidence manifest (default-safe: references, no raw content)."""
+    import json as _json
+
+    from . import evidence
+
+    engine = _task_engine(db_flag)
+    try:
+        manifest = evidence.export_manifest(engine, run_id)
+    except KeyError as exc:
+        raise click.UsageError(str(exc)) from exc
+    if as_json:
+        click.echo(_json.dumps(manifest, indent=2, sort_keys=True))
+    else:
+        click.echo(evidence.render_index(manifest))
+
+
+@main.group()
 def config():
     """Inspect VAS configuration."""
 

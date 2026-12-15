@@ -17,7 +17,7 @@ import anyio
 from mcp.server import MCPServer
 
 from . import __version__
-from . import db, events, lessons, pathology, recursion, schema_view, tasks, traces
+from . import db, evidence, events, lessons, pathology, recursion, schema_view, tasks, traces
 from .paths import resolve
 
 server = MCPServer(
@@ -105,6 +105,14 @@ def vas_schema() -> dict[str, Any]:
 @server.tool(name="vas_lessons", description="Recorded lessons with confidence scores.")
 def vas_lessons(active_only: bool = True) -> dict[str, Any]:
     return {"lessons": lessons.list_lessons(_engine(), active_only=active_only)}
+
+
+@server.tool(name="vas_provenance_manifest", description=(
+    "Schema-versioned evidence manifest for one provenance run: outcomes, "
+    "trace/model/prompt references, artifact metadata. Facts only; no raw "
+    "content and no quality judgments."))
+def vas_provenance_manifest(run_id: str) -> dict[str, Any]:
+    return evidence.export_manifest(_engine(), run_id)
 
 
 @server.tool(name="vas_task_add", description="Create a task; writer defaults to 'mcp'.")

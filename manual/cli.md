@@ -157,6 +157,20 @@ $ vas contract snapshot
 Writes a versioned JSON snapshot of the task graph to stdout — the
 machine-readable contract other tools (or agents) can consume.
 
+## `vas provenance` — captured run evidence
+
+```console
+$ vas provenance runs <task-id>
+$ vas provenance manifest <run-id>          # human-readable index
+$ vas provenance manifest <run-id> --json   # schema-versioned manifest
+```
+
+The manifest joins a run's observed outcome and check results with its
+native trace references, model observations, prompt snapshots, and artifact
+metadata. It reports facts and coverage gaps only — no model quality
+judgments — and never includes raw session or prompt content (see the
+provenance design doc in `docs/`).
+
 ## `vas verify`
 
 Verify the event log's hash chain: every event's `prev_hash` links to its

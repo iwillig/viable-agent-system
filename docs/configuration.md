@@ -1,23 +1,26 @@
 # Configuration
 
-Each viable-agent-system installation has a configuration file. This
-is your view into your development world.
+Each viable-agent-system installation has a configuration file: TOML at
+the platform *config* directory (`~/.config/vas/config.toml` on Linux).
+Both sections are optional; an absent or unreadable file is treated as
+empty.
 
-```yaml
-work_tracker: github-issues   # which task system to sync with
+```toml
+[vas]
+db = "/home/you/.local/share/vas/vas.db"   # optional; overrides the platform default
 
-sos: vms_default              # System of Systems design preset
-
-repos:                        # repositories to monitor
-  - name: iwillig/symbolic-systems
-  - name: iwillig/system-prompt-builder
-
-work_templates:               # reusable templates for kinds of work
-  - name: research
-
-keymap: emacs                 # emacs | vim — TUI keyboard scheme
-                              # (motivated by keybinding-research.md)
+[github]
+repo = "owner/name"                        # default repo for `vas sync run`
 ```
+
+The database path resolves from four sources, highest precedence first:
+the `--db` flag, the `VAS_DB` environment variable, the `db` key above,
+and the platform default (`vas config paths` prints the resolution and
+which source won). Tokens: `GITHUB_TOKEN` or `VAS_GITHUB_TOKEN`
+(the latter wins); without one the GitHub adapter is unauthenticated.
+Repository monitoring is not a config key — use `vas monitor add`.
+The user manual (`manual/configuration.md`) documents the same rules
+for end users.
 
 ## Codebase analysis with symbolic-tools
 

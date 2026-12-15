@@ -49,14 +49,14 @@ The layout below is a wireframe of the main dashboard screen:
 Agents can access this tool via an MCP server over stdio.
 
 The server (`mcp_server.py`) runs on `mcp.server.MCPServer` and exposes
-thirteen tools: seven read tools over the task queue, event log,
-pathology findings, recursion gauges, reflected schema, and lessons;
-six write tools over the task graph and traces. Write tools stamp
-`writer = "mcp"` into the event log unless the caller overrides it, so
-agent-authored changes stay attributable. Tool failures (bad arguments,
-lease conflicts, failing checks) come back as MCP tool errors; stdout
-carries only JSON-RPC. Sync is deliberately absent: the GitHub token is
-read-only.
+fourteen tools: eight read tools over the task queue, event log,
+pathology findings, recursion gauges, reflected schema, lessons, and the
+run provenance manifest; six write tools over the task graph and traces.
+Write tools stamp `writer = "mcp"` into the event log unless the caller
+overrides it, so agent-authored changes stay attributable. Tool failures
+(bad arguments, lease conflicts, failing checks) come back as MCP tool
+errors; stdout carries only JSON-RPC. Sync is run from the CLI
+(`vas sync run`), not exposed as an MCP tool.
 
 ## Libraries
 
@@ -71,11 +71,13 @@ read-only.
 - zope.component
 - zope.interface
 - sqlalchemy
+- alembic
+- filelock
+- platformdirs
 
 ### Development
 
 - pytest
 - pytest-cov
-- ruff
 - hypothesis
 - ty

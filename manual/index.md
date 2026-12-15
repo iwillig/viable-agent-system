@@ -26,6 +26,9 @@ multiple agents (and you) share that work without silent loss:
   recursion views across levels of the task graph.
 - **Remote projection.** Sync a local graph with GitHub issues without
   silent loss (etag-gated pushes, `needs_review` freeze, tombstone deletes).
+- **Run provenance.** Opt-in, facts-only evidence of what coding agents
+  ran with — session traces, model identity, prompt snapshots, outcomes,
+  and observed skill loads — navigable via `vas provenance` and MCP.
 - **An MCP server** so coding agents can drive all of this over stdio.
 
 ```{toctree}

@@ -35,7 +35,7 @@ scripts below are on the pipenv environment's path.
 
 ```console
 $ pipenv run vas --version
-vas, version 0.1.0
+viable-agent-system, version 0.1.0
 $ pipenv run vas --help
 ```
 

@@ -24,6 +24,9 @@ the audit trail of *what* changed.
 
 #### Added
 
+- GitHub Pages deployment for the Sphinx user manual: the `pages`
+  workflow rebuilds `manual/build/html` on every push to `main` and
+  deploys it via the official Pages actions (issue #154).
 - Skill activation capture (`skills`): append-only observations with an
   explicit available/requested/loaded/unloaded vocabulary, source
   attribution, and optional caller-supplied content digests. The Claude

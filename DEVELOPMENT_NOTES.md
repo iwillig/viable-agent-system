@@ -27,15 +27,36 @@ engineer's policy (S5). The core reframe: VAS is an **execution system**, and
 the Viable System Model is the framework that tells us what its control loop
 needs in order to be viable.
 
-Current state (2026-12-13): the Python CLI and MCP server expose the local
-SQLite task graph and its audit/trace surfaces. Migration-backed models and
-offline tests support the implementation. The provenance foundation (#140)
-adds opt-in immutable run, artifact, and observation storage. Native runtime
-collectors, model/prompt capture, evidence manifests, and later skill capture
-remain follow-ups (#141–#145); the foundation does not automatically collect
-sessions or judge model quality.
+Current state (2026-12-15): the Python CLI and MCP server expose the local
+SQLite task graph and its audit/trace surfaces. The run-provenance series
+(#139, sub-issues #140–#145) is complete: opt-in immutable runs/artifacts/
+observations, native Pi and Claude Code session trace import, configured vs
+reported model identity, ordered prompt snapshots, observed outcome links
+with a schema-versioned evidence manifest, and observed skill activations.
+Read surfaces are `vas provenance runs|manifest` and the
+`vas_provenance_manifest` MCP tool; raw content stays local behind explicit
+consent and owner-only database permissions. Nothing is collected
+automatically and no model quality is judged; #106 (demo) and the lesson
+issues remain open.
 
 ## Idea log
+
+### 2026-12-15 — The provenance series shipped: one contract, five dimensions
+
+Issues #140–#145 landed as six PRs (#146, #147, #148, #150, #151, #152).
+The load-bearing decision was making one immutable contract — runs,
+artifacts, observations — carry every evidence dimension (traces, models,
+prompts, outcomes, skills) instead of per-feature tables: after #142 nothing
+needed a schema migration again, and each dimension stayed a two-way door.
+Two rules kept the feature honest: capture only what was observed (a skill
+listing or a prompt mentioning a skill is not a load; a Pi session log has
+no structured load event, so Pi records zero explicitly), and keep agent
+claims distinct from harness-observed facts (checks carry caller-supplied
+exit codes; the manifest reports facts and coverage gaps, never verdicts).
+Adapter design was grounded in real session logs before coding — the
+guessable parts of log formats were exactly the ones that must not be
+captured. Cross-run deduplication was resolved as a contract boundary
+(artifacts belong to their run) rather than built as a feature.
 
 ### 2026-12-13 — Capture provenance, not model judgments
 

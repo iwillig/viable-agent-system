@@ -41,6 +41,7 @@ READ_TOOLS = {
     "vas_health",
     "vas_schema",
     "vas_lessons",
+    "vas_provenance_manifest",
 }
 
 
@@ -128,6 +129,36 @@ def test_task_list_call_returns_seeded_task(tmp_path):
     called = next(r for r in responses if r.get("id") == 2)
     payload = _payload(called)
     assert any(row["title"] == "MCP subject" for row in payload["tasks"])
+
+
+def test_provenance_manifest_tool_returns_facts(tmp_path):
+    from viable_agent_system import evidence, provenance
+
+    path, task = _seed(tmp_path)
+    engine = db.make_engine(path)
+    run = provenance.register_run(
+        engine, task["id"], source_namespace="test", session_id="s",
+        attempt_id="a", agent="pi", adapter_version="1", consent=True)
+    evidence.record_outcome(engine, run["id"], source_event_id="end", state="completed",
+                            observed_at=1.0, consent=True)
+    engine.dispose()
+    responses = _stdio_session(
+        path,
+        [
+            json.dumps(INITIALIZE),
+            json.dumps(INITIALIZED),
+            json.dumps(
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                 "params": {"name": "vas_provenance_manifest",
+                            "arguments": {"run_id": run["id"]}}}
+            ),
+        ],
+    )
+    called = next(r for r in responses if r.get("id") == 2)
+    payload = _payload(called)
+    assert payload["manifest_schema_version"] == 1
+    assert payload["outcomes"][0]["payload"]["state"] == "completed"
+    assert payload["skills"]["captured"] is False
 
 
 def test_schema_tool_reports_reflected_tables(tmp_path):

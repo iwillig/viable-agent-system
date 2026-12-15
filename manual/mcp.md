@@ -15,7 +15,7 @@ over **stdio**: newline-delimited JSON-RPC 2.0 on stdin/stdout.
 
 ## Tools
 
-The server exposes thirteen tools. Read tools mirror what the TUI and CLI
+The server exposes fourteen tools. Read tools mirror what the TUI and CLI
 show; write tools stamp `writer = "mcp"` into the event log unless the
 caller overrides it, so agent-authored changes stay attributable.
 
@@ -30,6 +30,7 @@ caller overrides it, so agent-authored changes stay attributable.
 | `vas_health` | `level_id?` | VSM health gauges for a recursion level |
 | `vas_schema` | — | every table reflected from the live database, with row counts |
 | `vas_lessons` | `active_only` (default true) | recorded lessons with confidence scores |
+| `vas_provenance_manifest` | `run_id` | schema-versioned evidence manifest for a provenance run (references and facts only; no raw content) |
 
 ### Write tools
 

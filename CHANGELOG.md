@@ -24,6 +24,13 @@ the audit trail of *what* changed.
 
 #### Added
 
+- Skill activation capture (`skills`): append-only observations with an
+  explicit available/requested/loaded/unloaded vocabulary, source
+  attribution, and optional caller-supplied content digests. The Claude
+  Code session importer records `Skill` tool calls as observed loads;
+  Pi logs expose no structured load event and record none explicitly.
+  The evidence manifest now carries `skill_activations` and reports
+  capture status honestly (issue #145).
 - Run provenance outcome links and evidence manifest (`evidence`):
   immutable completed/failed/cancelled outcomes with caller-supplied check
   results (command, exit code, evidence pointer), a schema-versioned

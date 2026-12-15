@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
 
-from . import provenance, prompt_snapshots, session_traces
+from . import provenance, prompt_snapshots, session_traces, skills
 from .models import ProvenanceArtifact
 
 MANIFEST_SCHEMA_VERSION = 1
@@ -116,12 +116,14 @@ def export_manifest(engine: Engine, run_id: str) -> dict[str, Any]:
     traces = session_traces.list_session_traces(engine, run_id)
     models = provenance.list_model_observations(engine, run_id)
     prompts = prompt_snapshots.list_snapshots(engine, run_id)
+    activations = skills.list_skill_activations(engine, run_id)
     artifacts = _artifact_metadata(engine, run_id)
     gaps = {
         "outcome": not outcomes,
         "session_traces": not traces,
         "model_observations": not models,
         "prompt_snapshots": not prompts,
+        "skill_activations": not activations,
     }
     return {
         "manifest_schema_version": MANIFEST_SCHEMA_VERSION,
@@ -134,9 +136,11 @@ def export_manifest(engine: Engine, run_id: str) -> dict[str, Any]:
         "session_traces": traces,
         "model_observations": models,
         "prompt_snapshots": prompts,
+        "skill_activations": activations,
         "artifacts": artifacts,
-        "skills": {"captured": False,
-                   "note": "Skill capture is not implemented; absence does not mean no skills were used."},
+        "skills": {"captured": bool(activations),
+                   "note": "Only observed activations are recorded; an empty list "
+                           "does not prove no skills were used."},
         "gaps": gaps,
         "restrictions": {
             "raw_content": "Excluded by default; read authorized content via provenance.get_artifact.",
@@ -167,8 +171,10 @@ def render_index(manifest: dict[str, Any]) -> str:
     lines.append(f"  session traces: {len(manifest['session_traces'])} artifact(s)")
     lines.append(f"  model observations: {len(manifest['model_observations'])}")
     lines.append(f"  prompt snapshots: {len(manifest['prompt_snapshots'])}")
+    lines.append(f"  skill activations: {len(manifest['skill_activations'])}")
     lines.append(f"  artifacts: {len(manifest['artifacts'])} (metadata only)")
-    lines.append("  skills: not captured")
+    if not manifest["skills"]["captured"]:
+        lines.append("  skills: no observed activations (absence is not proof)")
     missing = [name for name, gap in manifest["gaps"].items() if gap]
     if missing:
         lines.append(f"  gaps: {', '.join(missing)}")

@@ -298,3 +298,25 @@ weaknesses, or output quality.
 Read surfaces: `vas provenance runs <task-id>` lists a task's attempts;
 `vas provenance manifest <run-id>` prints the index (or `--json` for the
 manifest); the MCP server exposes `vas_provenance_manifest`.
+
+## Skill activations (#145)
+
+`skills.record_skill_activation` records append-only `skill` observations
+with an explicit state vocabulary: `available`, `requested`, `loaded`,
+`unloaded`. `loaded` is reserved for activations the caller actually
+observed — a runtime tool call or an explicit load event — never for
+advertised or installed skills, and a prompt mentioning a skill name is
+not a load. Captures carry source attribution (adapters pass their own
+name; manual entries require `manual:<who>`), an optional SHA-256 content
+digest supplied by the caller (the API never reads skill files), and
+invocation/effective references. Repeated loads, version changes, and
+unloads append; replays with different data conflict.
+
+Adapter support: the Claude Code importer records `Skill` tool calls in
+assistant messages as observed loads, keyed by the tool-call ID and
+scoped to the message UUID as invocation. Pi v3 session logs expose no
+structured skill-load event, so Pi imports record zero skill
+activations — explicitly, not as proof that no skills were used. Runtimes
+without a supported hook use the attributed manual path. The manifest
+carries `skill_activations` and reports `skills.captured` honestly;
+`skill_activations` joins the `gaps` summary when empty.

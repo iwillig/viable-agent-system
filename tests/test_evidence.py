@@ -101,6 +101,11 @@ def test_manifest_end_to_end_with_restart(store, tmp_path):
         kind="observed", capture_status="partial",
         layers=[{"source": "system", "role": "system", "content": "secret prompt text"}],
         consent=True, allow_content=True)
+    # Observed skill activation.
+    from viable_agent_system import skills
+    skills.record_skill_activation(engine, run_id, source_event_id="load-1",
+                                   skill_name="tdd", state="loaded", observed_at=3.5,
+                                   consent=True, source="fixture-adapter")
     # Observed outcome with a check.
     evidence.record_outcome(engine, run_id, source_event_id="end", state="completed",
                             observed_at=4.0, consent=True,
@@ -113,7 +118,8 @@ def test_manifest_end_to_end_with_restart(store, tmp_path):
     assert len(manifest["session_traces"]) == 1
     assert manifest["model_observations"][0]["model_name"] == "test/model-q4"
     assert len(manifest["prompt_snapshots"]) == 1
-    assert manifest["skills"]["captured"] is False
+    assert len(manifest["skill_activations"]) == 1
+    assert manifest["skills"]["captured"] is True
     assert all(not gap for gap in manifest["gaps"].values())
     # Default-safe: no raw content anywhere in the manifest.
     assert "secret prompt text" not in json.dumps(manifest)

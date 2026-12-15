@@ -22,7 +22,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
 
-from . import provenance
+from . import provenance, skills
 from .models import ProvenanceArtifact, ProvenanceObservation
 
 PI = "pi"
@@ -66,6 +66,7 @@ def _parse_session(path: Path, runtime: str) -> dict[str, Any]:
     session_id: str | None = None
     events: list[tuple[str, float | None]] = []
     models: list[dict[str, Any]] = []
+    skills: list[dict[str, Any]] = []
     malformed = 0
     entries = 0
     with path.open(encoding="utf-8", errors="replace") as handle:
@@ -110,6 +111,24 @@ def _parse_session(path: Path, runtime: str) -> dict[str, Any]:
             else:
                 if session_id is None and record.get("sessionId"):
                     session_id = str(record["sessionId"])
+                if record.get("type") == "assistant":
+                    # Skill tool calls are observed loads; skill listings in
+                    # prompts or attachments are advertisements, not loads.
+                    message = record.get("message")
+                    content = message.get("content") if isinstance(message, dict) else None
+                    if isinstance(content, list):
+                        for block in content:
+                            if (isinstance(block, dict) and block.get("type") == "tool_use"
+                                    and block.get("name") == "Skill"):
+                                skill = (block.get("input") or {}).get("skill")
+                                block_id = block.get("id")
+                                if isinstance(skill, str) and skill and isinstance(block_id, str) and block_id:
+                                    skills.append({
+                                        "source_event_id": f"skill-load:{block_id}",
+                                        "skill_name": skill,
+                                        "invocation_id": str(record["uuid"]) if record.get("uuid") else None,
+                                        "observed_at": _epoch(record.get("timestamp")),
+                                    })
                 if record.get("uuid"):
                     events.append((str(record["uuid"]), _epoch(record.get("timestamp"))))
                     if record.get("type") == "assistant":
@@ -127,7 +146,7 @@ def _parse_session(path: Path, runtime: str) -> dict[str, Any]:
                                 "options": options or None,
                             })
     return {"session_id": session_id, "events": events, "models": models,
-            "malformed": malformed, "entries": entries}
+            "skills": skills, "malformed": malformed, "entries": entries}
 
 
 def import_session_trace(
@@ -155,8 +174,10 @@ def import_session_trace(
         )
         return {"status": "unsupported", "runtime": None, "session_id": None,
                 "artifact": artifact, "observations": 0, "model_observations": 0,
+                "skill_observations": 0,
                 "entries": 0, "malformed_lines": 0, "events_without_timestamp": 0,
-                "model_events_without_timestamp": 0, "snapshot": False}
+                "model_events_without_timestamp": 0, "skill_events_without_timestamp": 0,
+                "snapshot": False}
     parsed = _parse_session(session_path, runtime)
     session_id = parsed["session_id"]
     if session_id is None:
@@ -166,9 +187,11 @@ def import_session_trace(
         )
         return {"status": "no-session-id", "runtime": runtime, "session_id": None,
                 "artifact": artifact, "observations": 0, "model_observations": 0,
+                "skill_observations": 0,
                 "entries": parsed["entries"],
                 "malformed_lines": parsed["malformed"], "events_without_timestamp": 0,
-                "model_events_without_timestamp": 0, "snapshot": False}
+                "model_events_without_timestamp": 0, "skill_events_without_timestamp": 0,
+                "snapshot": False}
     content = session_path.read_text(encoding="utf-8") if allow_content else None
     artifact = provenance.add_artifact(
         engine, run_id, f"session:{session_id}", capture_status="exact" if content is not None else "partial",
@@ -212,6 +235,19 @@ def import_session_trace(
                 source=adapter,
             )
         model_captured += 1
+    skill_captured = 0
+    skills_without_timestamp = 0
+    for item in parsed["skills"]:
+        if item["observed_at"] is None:
+            skills_without_timestamp += 1
+            continue
+        skills.record_skill_activation(
+            engine, run_id, source_event_id=item["source_event_id"],
+            skill_name=item["skill_name"], state="loaded",
+            observed_at=item["observed_at"], consent=consent,
+            invocation_id=item["invocation_id"], source=adapter,
+        )
+        skill_captured += 1
     summary = provenance.add_observation(
         engine, run_id, f"summary:{session_id}", "trace", capture_status="exact",
         observed_at=session_path.stat().st_mtime, artifact_id=artifact["id"],
@@ -221,10 +257,11 @@ def import_session_trace(
     )
     return {"status": "imported", "runtime": runtime, "session_id": session_id,
             "artifact": artifact, "summary_observation": summary, "observations": captured,
-            "model_observations": model_captured,
+            "model_observations": model_captured, "skill_observations": skill_captured,
             "entries": parsed["entries"], "malformed_lines": parsed["malformed"],
             "events_without_timestamp": without_timestamp,
             "model_events_without_timestamp": models_without_timestamp,
+            "skill_events_without_timestamp": skills_without_timestamp,
             "snapshot": content is not None}
 
 

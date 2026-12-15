@@ -166,8 +166,8 @@ $ vas provenance manifest <run-id> --json   # schema-versioned manifest
 ```
 
 The manifest joins a run's observed outcome and check results with its
-native trace references, model observations, prompt snapshots, and artifact
-metadata. It reports facts and coverage gaps only — no model quality
+native trace references, model observations, prompt snapshots, observed
+skill activations, and artifact metadata. It reports facts and coverage gaps only — no model quality
 judgments — and never includes raw session or prompt content (see the
 provenance design doc in `docs/`).
 

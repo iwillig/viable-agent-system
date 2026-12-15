@@ -62,6 +62,29 @@ projections of it.
 - **Facts** are plan-scoped knowledge; a fact that proves reusable gets
   promoted to a lesson.
 
+## Run provenance
+
+Coding-agent runs can be recorded as **technical evidence only** — what
+an agent was running with, never a judgment about model quality:
+
+- a **run** links a task attempt to a native agent session (Pi, Claude
+  Code); session logs import as trace references with digests;
+- **model identity** separates configured from runtime-reported values,
+  and switches/fallbacks append instead of overwriting;
+- **prompt snapshots** keep ordered, digested layers of the observable
+  system prompt; configured templates never claim to be the exact
+  effective prompt;
+- **outcomes** link completed/failed/cancelled states and check results
+  (command, exit code, evidence pointers) back to the same run;
+- **skill activations** record observed loads — an advertised or
+  installed skill is never counted as loaded.
+
+Capture is opt-in and local-first: raw content requires explicit consent
+and an owner-only database file. `vas provenance runs|manifest` and the
+`vas_provenance_manifest` MCP tool read the evidence. Missing capture
+stays visibly missing — gaps are reported, never guessed. The
+authoritative contract is the provenance design doc, `docs/provenance.md`.
+
 ## Remote projection (sync)
 
 `vas sync` projects the local graph to/from GitHub issues:
